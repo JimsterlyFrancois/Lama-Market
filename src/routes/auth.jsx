@@ -1,4 +1,4 @@
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { authClient,emailOtp,getAccessToken } from "../lib/auth-client";
 import { getMyAccessContext } from "../lib/commerce";
@@ -12,11 +12,18 @@ function AuthPage(){
  const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [otp,setOtp]=useState(""),[newPassword,setNewPassword]=useState(""),[confirm,setConfirm]=useState("");
  const [pending,setPending]=useState(false),[message,setMessage]=useState("");
+ const workspaceRequest=useRef(null);
  async function openWorkspace(){
-  const token=await getAccessToken();
-  const access=await getMyAccessContext({data:{token}});
-  // Keep the administrator in the dedicated management workspace.
-  await navigate({to:access.primaryRole==="admin"?"/admin":"/compte",replace:true});
+  if(workspaceRequest.current)return workspaceRequest.current;
+  const request=(async()=>{
+   const token=await getAccessToken();
+   const access=await getMyAccessContext({data:{token}});
+   // Keep the administrator in the dedicated management workspace.
+   await navigate({to:access.primaryRole==="admin"?"/admin":"/compte",replace:true});
+  })();
+  workspaceRequest.current=request;
+  try{return await request;}
+  finally{if(workspaceRequest.current===request)workspaceRequest.current=null;}
  }
  useEffect(()=>{
   if(!authClient)return;
