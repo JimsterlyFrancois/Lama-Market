@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import StaffNav from "../components/staff/StaffNav";
 import {
   getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
@@ -48,6 +49,7 @@ function StaffPage() {
     }
   }
   useEffect(() => { load(); }, []);
+  useRealtimeSync(load);
 
   async function act(fn, payload) {
     setBusy(true);
