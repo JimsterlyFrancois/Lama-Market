@@ -39,4 +39,6 @@ test("catalogue and admin gallery images stay compact without changing source fi
   assert.match(css, /html\[data-theme="dark"\][\s\S]*--product-dialog-surface: #19271e/);
   assert.match(css, /\.product-detail-description p \{[\s\S]*color: var\(--product-dialog-muted\)/);
   assert.match(css, /\.product-card \.product-description \{ color: #56685d; \}/);
+  assert.match(css, /html\[data-theme="dark"\] \.product-detail-price strong \{ color: #b4d47a; \}/);
+  assert.match(css, /\.product-card \.product-description \{[\s\S]*font-size: 12px/);
 });
