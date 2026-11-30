@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -62,6 +63,7 @@ function HomePage() {
   useEffect(() => {
     loadProducts();
   }, []);
+  useRealtimeSync(loadProducts);
 
   const visibleProducts = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("fr");

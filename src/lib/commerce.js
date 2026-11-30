@@ -11,6 +11,14 @@ const fail = (message, status = 400) => {
 };
 const clean = (value, max = 500) => String(value ?? "").trim().slice(0, max);
 
+export const getLiveSyncQuery = createServerFn({ method: "POST" })
+  .validator((data) => data)
+  .handler(async ({ data }) => {
+    const user = data?.token ? await requireUser(data.token) : null;
+    const realtime = await import("./realtime.server");
+    return realtime.sealLiveSyncQuery(user?.id || null);
+  });
+
 export const getCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const db = await getDb();
   const [products, categories] = await Promise.all([

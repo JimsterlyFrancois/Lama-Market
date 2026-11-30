@@ -2,6 +2,7 @@ import { useEffect,useState } from "react";
 import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
@@ -57,6 +58,7 @@ function AdminPage(){
   }catch(e){setMessage(e.message||"Impossible de charger l'administration.");}
  }
  useEffect(()=>{load();},[]);
+ useRealtimeSync(load);
  async function act(fn,payload,success="Modification enregistrée."){
   setBusy(true);setMessage("");
   try{const token=await getAccessToken();await fn({data:{token,...payload}});setMessage(success);await load();return true;}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { getMyCart, getMyAddresses, getCheckoutQuote, getPaymentOptions, startOrderPayment, updateCartItem, removeCartItem, checkout } from "../lib/commerce";
 
 export const Route = createFileRoute("/panier")({ component: CartPage });
@@ -29,6 +30,7 @@ function CartPage(){
     finally{setLoading(false);}
   }
   useEffect(()=>{load();},[]);
+  useRealtimeSync(load);
   async function quantity(item,value){
     try{setQuote(null);const token=await getAccessToken();await updateCartItem({data:{token,itemId:item.id,quantity:Number(value)}});await load();}
     catch(e){setMessage(e.message);}

@@ -1,6 +1,7 @@
 import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { getMyOrders } from "../lib/commerce";
 export const Route=createFileRoute("/commandes")({component:OrdersPage});
 const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
@@ -12,6 +13,7 @@ function OrdersPage(){
   catch(e){setNotice(e.message||"Impossible de charger vos commandes.");}
  }
  useEffect(()=>{load();},[]);
+ useRealtimeSync(load);
  return <main className="commerce-page">
   <header className="commerce-header"><Link to="/">← Accueil</Link><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Mes commandes</strong><Link to="/panier">Mon panier</Link><Link to="/compte">Mon compte</Link></header>
   <div className="commerce-container">

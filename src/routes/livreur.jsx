@@ -1,6 +1,7 @@
 import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl } from "../lib/commerce";
 export const Route=createFileRoute("/livreur")({component:CourierPage});
 
@@ -11,6 +12,7 @@ function CourierPage(){
   catch(e){setMessage(e.message||"Impossible de charger les livraisons.");}
  }
  useEffect(()=>{load();},[]);
+ useRealtimeSync(load);
  async function update(id,payload){
   setBusy(id);setMessage("");
   try{const token=await getAccessToken();await courierUpdateDelivery({data:{token,deliveryId:id,...payload}});await load();}
