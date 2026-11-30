@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ProductDetailDialog from "../components/site/ProductDetailDialog";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3,
@@ -202,6 +203,7 @@ function ProductCard({ product, onAdd }) {
   const gallery = Array.isArray(product.images) ? product.images : [];
   const mainImage = gallery.find((image) => image.isPrimary)?.url || gallery[0]?.url || product.image_url;
   const available = Number(product.stock ?? 0) > 0;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <article className="product-card">
       <div className="product-image-wrap">
