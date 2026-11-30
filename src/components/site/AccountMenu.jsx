@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { LayoutDashboard, LogOut, UserRound } from "lucide-react";
 import { authClient, getAccessToken } from "../../lib/auth-client";
-import { getMyAccessContext } from "../../lib/commerce";
+import { getMyAccessContext,getMyProfile } from "../../lib/commerce";
 
 const ROLE_LABELS = {
   admin: "ADM",
@@ -15,6 +15,7 @@ export default function AccountMenu() {
   const [user, setUser] = useState(null);
   const [destination, setDestination] = useState("/compte");
   const [roleLabel, setRoleLabel] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
 
@@ -33,8 +34,12 @@ export default function AccountMenu() {
         setUser(current);
         try {
           const token = await getAccessToken();
-          const access = await getMyAccessContext({ data: { token } });
+          const [access, profile] = await Promise.all([
+            getMyAccessContext({ data: { token } }),
+            getMyProfile({ data: { token } }).catch(() => null),
+          ]);
           if (!active) return;
+          setAvatarUrl(profile?.profile?.image || current.image || "");
           setDestination(access.destination || "/compte");
           const role = access.primaryRole || "customer";
           setRoleLabel(role === "customer" ? "Acheteur · Actif" : (ROLE_LABELS[role] || "Équipe"));
@@ -78,7 +83,7 @@ export default function AccountMenu() {
       <button type="button" onClick={() => setOpen(value => !value)}
         aria-label="Ouvrir l'espace personnel" aria-expanded={open}
         aria-haspopup="menu" title="Espace personnel et professionnel" className={buttonClass}>
-        <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+        {avatarUrl?<img className="account-menu-avatar" src={avatarUrl} alt=""/>:<UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true"/>}
       </button>
       {open && (
         <div role="menu" aria-label="Menu du compte" onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}

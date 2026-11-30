@@ -335,3 +335,46 @@ test("P4: returned courier deliveries reconcile unpaid payments and cannot be re
   assert.match(assignment, /o\.status<>'cancelled'/);
   assert.match(adminDeliveries, /o\.status order_status/);
 });
+
+
+test("P5: account holders can upload and save only their own profile photo", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const storage = await read("../src/lib/storage.server.js");
+  const account = await read("../src/routes/compte.jsx");
+  const menu = await read("../src/components/site/AccountMenu.jsx");
+  assert.match(commerce, /export const getProfilePhotoUploadUrl/);
+  assert.match(commerce, /product-images\/profiles\/" \+ user\.id/);
+  assert.match(commerce, /update neon_auth\."user" set image=/);
+  assert.match(storage, /export async function createProfilePhotoUpload/);
+  assert.match(storage, /profiles\/" \+ userId/);
+  assert.match(account, /uploadProfilePhoto/);
+  assert.match(account, /getProfilePhotoUploadUrl/);
+  assert.match(menu, /account-menu-avatar/);
+});
+
+test("P5: administrator navigation exposes dedicated tabs instead of one long settings page", async () => {
+  const admin = await read("../src/routes/admin.jsx");
+  const css = await read("../src/styles/app.css");
+  for (const tab of ["overview","products","orders","delivery","team","customers","payments","promotions","inventory","notifications","reports","settings"]) {
+    assert.match(admin, new RegExp('id:"' + tab + '"'));
+  }
+  assert.match(admin, /className="admin-tabs"/);
+  assert.match(admin, /data-admin-panel="overview"/);
+  assert.match(css, /\.admin-tab-button\.active/);
+  assert.match(css, /commerce-page \[hidden\]/);
+});
+
+test("P5: administrators can search commercially usable Openverse images by product name and import a selected image", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const storage = await read("../src/lib/storage.server.js");
+  const admin = await read("../src/routes/admin.jsx");
+  assert.match(commerce, /export const searchProductImages/);
+  assert.match(commerce, /license_type", "commercial,modification"/);
+  assert.match(commerce, /export const adminImportProductImage/);
+  assert.match(storage, /api\.openverse\.org\/v1\/images/);
+  assert.match(storage, /permittedLicenses/);
+  assert.match(storage, /products\/openverse-/);
+  assert.match(admin, /Rechercher une image/);
+  assert.match(admin, /Sélectionner/);
+  assert.match(admin, /imageAttribution/);
+});
