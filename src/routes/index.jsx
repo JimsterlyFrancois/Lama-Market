@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -135,6 +136,7 @@ function HomePage() {
           <span className="product-count">{products.length} produit{products.length > 1 ? "s" : ""}</span>
         </div>
 
+        <div className="catalog-sticky-controls">
         <div className="catalog-tools">
           <label className="search-box">
             <Search size={19} />
@@ -158,6 +160,7 @@ function HomePage() {
             </button>
           ))}
         </div>
+        </div>
 
         {loading ? (
           <div className="catalog-message"><span className="loader" /><strong>Chargement du catalogue...</strong></div>
@@ -177,7 +180,7 @@ function HomePage() {
           </div>
         ) : (
           <div className="product-grid">
-            {visibleProducts.map((product) => <ProductCard key={product.id} product={product} onAdd={async () => { try { const session = await authClient?.getSession(); if (!session?.data?.user) { window.location.href = "/auth"; return; } const token = await getAccessToken(); await addCartItem({ data: { token, productId: product.id, quantity: 1 } }); window.location.href = "/panier"; } catch (error) { window.alert(error.message || "Impossible d’ajouter ce produit."); } }} />)}
+            {visibleProducts.map((product) => <ProductCard key={product.id} product={product} onAdd={async () => { try { const session = await authClient?.getSession(); if (!session?.data?.user) { window.location.href = "/auth"; return; } const token = await getAccessToken(); await addCartItem({ data: { token, productId: product.id, quantity: 1 } }); toast.success(product.name+" ajouté au panier", { description: "Vous pouvez continuer vos achats." }); } catch (error) { window.alert(error.message || "Impossible d’ajouter ce produit."); } }} />)}
           </div>
         )}
       </section>
