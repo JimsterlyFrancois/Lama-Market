@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
 import appCss from "../styles/app.css?url";
-import AccountMenu from "../components/site/AccountMenu";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -44,7 +43,7 @@ function RootDocument() {
       </head>
       <body>
         <Outlet />
-        <div className="global-floating-actions"><AccountMenu /><GlobalThemeToggle /></div>
+        <div className="global-floating-actions"><GlobalThemeToggle /></div>
         <Scripts />
       </body>
     </html>
