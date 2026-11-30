@@ -14,7 +14,7 @@ function AuthPage(){
  useEffect(()=>{
   if(!authClient)return;
   authClient.getSession().then(({data})=>{
-   if(data?.user?.emailVerified)navigate({to:"/espace"});
+   if(data?.user?.emailVerified)navigate({to:"/compte"});
   }).catch(()=>{});
  },[navigate]);
  function switchMode(next){setMode(next);setMessage("");setOtp("");}
@@ -46,7 +46,7 @@ function AuthPage(){
      setMode("verify");setMessage("Vérifiez votre adresse avant d'accéder au compte.");
      return;
     }
-    navigate({to:"/espace"});return;
+    navigate({to:"/compte"});return;
    }
    if(mode==="forgot"){
     const result=await emailOtp.forgetPassword(email.trim());
@@ -71,7 +71,7 @@ function AuthPage(){
      const signed=await authClient.signIn.email({email:email.trim(),password});
      errorMessage(signed,"Adresse vérifiée. Connectez-vous avec votre mot de passe.");
     }
-    navigate({to:"/espace"});
+    navigate({to:"/compte"});
    }
   }catch(error){setMessage(error.message||"Une erreur est survenue.");}
   finally{setPending(false);}
@@ -90,7 +90,7 @@ function AuthPage(){
   <Link to="/" className="back-link">← Retour à Lama Market</Link>
   <div className="account-brand">Lama <strong>Market</strong></div>
   <h1>{mode==="signup"?"Créer votre compte":mode==="verify"?"Vérifier votre adresse":mode==="forgot"?"Mot de passe oublié":mode==="reset"?"Nouveau mot de passe":"Connexion"}</h1>
-  <p>{mode==="verify"?"Saisissez le code à 6 chiffres reçu par e-mail.":mode==="reset"?"Saisissez le code reçu et choisissez un nouveau mot de passe.":mode==="signup"?"Créez votre compte Lama Market. Pour accéder à l’espace professionnel, votre compte devra ensuite être validé et recevoir un rôle attribué par l’administrateur principal.":"Accédez à votre panier, vos commandes et votre suivi de livraison. Les accès administrateur et responsable sont attribués séparément après validation."}</p>
+  <p>{mode==="verify"?"Saisissez le code à 6 chiffres reçu par e-mail.":mode==="reset"?"Saisissez le code reçu et choisissez un nouveau mot de passe.":mode==="signup"?"Votre compte personnel est disponible dès que votre adresse e-mail est vérifiée. Les accès de gestion sont attribués séparément aux personnes concernées.":"Accédez à votre compte personnel, à vos commandes et à votre suivi de livraison. Les accès de gestion apparaissent séparément selon votre rôle."}</p>
   {mainMode&&<div className="auth-switch">
    <button type="button" className={mode==="signin"?"selected":""} onClick={()=>switchMode("signin")}>Se connecter</button>
    <button type="button" className={mode==="signup"?"selected":""} onClick={()=>switchMode("signup")}>Créer un compte</button>

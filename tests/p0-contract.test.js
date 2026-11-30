@@ -183,13 +183,17 @@ test("P2: login and the professional profile entry are visible and staff access 
   const header = await read("../src/components/site/Header.jsx");
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const auth = await read("../src/routes/auth.jsx");
+  const account = await read("../src/routes/compte.jsx");
   const serverAuth = await read("../src/lib/auth.server.js");
   const workspace = await read("../src/routes/espace.jsx");
   assert.match(header,/Connexion/);
   assert.match(menu,/UserRound/);
   assert.match(menu,/Paramètres et mon compte/);
   assert.match(menu,/Ouvrir mon espace/);
-  assert.match(auth,/validé et recevoir un rôle attribué par l’administrateur principal/);
+  assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
+  assert.ok(auth.includes('navigate({to:"/compte"})'));
+  assert.ok(!auth.includes('navigate({to:"/espace"})'));
+  assert.ok(account.includes('access?.primaryRole && access.primaryRole !== "customer"'));
   assert.match(serverAuth,/requireRole/);
   assert.match(workspace,/navigate\(\{ to: "\/compte", replace: true \}\)/);
   assert.match(menu,/Acheteur · Actif/);
