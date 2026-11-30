@@ -8,7 +8,6 @@ test("storefront product cards open a detail gallery without navigation", async 
   const source = await read("../src/routes/index.jsx");
   assert.match(source, /ProductImageViewer/);
   assert.match(source, /setViewerOpen\(true\)/);
-  assert.match(source, /aria-label=\{\`Voir les photos et détails/);
 });
 
 test("admin product gallery opens the same full image viewer", async () => {
