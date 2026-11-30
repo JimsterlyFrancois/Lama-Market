@@ -17,7 +17,16 @@ test("product details expose full description and associated gallery images", as
   assert.match(dialog, /product\?\.images/);
   assert.match(dialog, /product-detail-thumbnails/);
   assert.match(dialog, /changeImage/);
-  assert.match(dialog, /object|images/);
+  assert.match(dialog, /createPortal\(/);
+  assert.match(dialog, /document\.body/);
+  assert.match(dialog, /event\.key === "Escape"/);
+  assert.match(dialog, /event\.target === event\.currentTarget/);
+});
+
+test("product details restore focus and keep the page scroll state when closed", async () => {
+  const dialog = await read("../src/components/site/ProductDetailDialog.jsx");
+  assert.match(dialog, /previouslyFocused\.focus/);
+  assert.match(dialog, /document\.body\.style\.overflow = previousOverflow/);
 });
 
 test("catalogue and admin gallery images stay compact without changing source files", async () => {
@@ -26,4 +35,8 @@ test("catalogue and admin gallery images stay compact without changing source fi
   assert.match(css, /\.admin-gallery-item>img\{display:block;width:96px;height:88px/);
   assert.match(css, /\.product-detail-main-image>img\{display:block;width:100%;height:100%;object-fit:contain/);
   assert.match(css, /\.admin-image-preview\{max-width:130px;max-height:110px/);
+  assert.match(css, /--product-dialog-surface: #ffffff/);
+  assert.match(css, /html\[data-theme="dark"\][\s\S]*--product-dialog-surface: #19271e/);
+  assert.match(css, /\.product-detail-description p \{[\s\S]*color: var\(--product-dialog-muted\)/);
+  assert.match(css, /\.product-card \.product-description \{ color: #56685d; \}/);
 });
