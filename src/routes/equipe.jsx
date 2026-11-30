@@ -83,7 +83,7 @@ function StaffPage() {
       for (const item of report.payments || []) rows.push(["Paiements", date(item.created_at), item.order_number, [item.method, item.external_reference].filter(Boolean).join(" · "), "", item.amount, item.status]);
       for (const item of report.products || []) rows.push(["Inventaire", "", item.sku || "", item.name + (item.category ? " · " + item.category : ""), item.stock + " (seuil " + item.low_stock_threshold + ")", "", item.is_active ? "Actif" : "Inactif"]);
       for (const item of report.stockMovements || []) rows.push(["Mouvements de stock", date(item.created_at), "", item.product_name + " · " + item.movement_type + (item.note ? " · " + item.note : ""), item.quantity_delta, "", ""]);
-      const csv = "\\uFEFF" + rows.map(row => row.map(value => '"' + String(value ?? "").replaceAll('"', '""') + '"').join(";")).join("\\r\\n");
+      const csv = "\uFEFF" + rows.map(row => row.map(value => '"' + String(value ?? "").replaceAll('"', '""') + '"').join(";")).join("\r\n");
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url;
