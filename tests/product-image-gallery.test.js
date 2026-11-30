@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("catalogue image opens a product details dialog", async () => {
+  const route = await read("../src/routes/index.jsx");
+  assert.match(route, /ProductDetailDialog/);
+  assert.match(route, /onClick=\{\(\) => setDetailsOpen\(true\)\}/);
+  assert.match(route, /product-image-open/);
+});
+
+test("product details expose full description and associated gallery images", async () => {
+  const dialog = await read("../src/components/site/ProductDetailDialog.jsx");
+  assert.match(dialog, /product\.description/);
+  assert.match(dialog, /product\.images/);
+  assert.match(dialog, /product-detail-thumbnails/);
+  assert.match(dialog, /changeImage/);
+  assert.match(dialog, /object|images/);
+});
+
+test("catalogue and admin gallery images stay compact without changing source files", async () => {
+  const css = await read("../src/styles/app.css");
+  assert.match(css, /\.product-image-wrap\{height:158px/);
+  assert.match(css, /\.admin-gallery-item>img\{display:block;width:96px;height:88px/);
+  assert.match(css, /\.product-detail-main-image>img\{display:block;width:100%;height:100%;object-fit:contain/);
+  assert.match(css, /\.admin-image-preview\{max-width:130px;max-height:110px/);
+});
