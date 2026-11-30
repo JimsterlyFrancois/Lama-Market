@@ -183,6 +183,7 @@ test("P2: login and the professional profile entry are visible and staff access 
   const header = await read("../src/components/site/Header.jsx");
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const auth = await read("../src/routes/auth.jsx");
+  const account = await read("../src/routes/compte.jsx");
   const serverAuth = await read("../src/lib/auth.server.js");
   const workspace = await read("../src/routes/espace.jsx");
   assert.match(header,/Connexion/);
