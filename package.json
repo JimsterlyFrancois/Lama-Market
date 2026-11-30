@@ -32,7 +32,8 @@
     "tailwind-merge": "3.5.0",
     "zod": "3.25.76",
     "@aws-sdk/client-s3": "latest",
-    "@aws-sdk/s3-request-presigner": "latest"
+    "@aws-sdk/s3-request-presigner": "latest",
+    "@neon/realtime": "0.2.2"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.0.1",
