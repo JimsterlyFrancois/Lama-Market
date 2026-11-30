@@ -1,6 +1,7 @@
 import { useEffect,useState } from "react";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
-import { authClient,emailOtp } from "../lib/auth-client";
+import { authClient,emailOtp,getAccessToken } from "../lib/auth-client";
+import { getMyAccessContext } from "../lib/commerce";
 
 export const Route=createFileRoute("/auth")({component:AuthPage});
 const emailNotVerified=/email.*(not|isn.?t)\s*verified/i;
@@ -11,11 +12,21 @@ function AuthPage(){
  const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [otp,setOtp]=useState(""),[newPassword,setNewPassword]=useState(""),[confirm,setConfirm]=useState("");
  const [pending,setPending]=useState(false),[message,setMessage]=useState("");
+ async function openWorkspace(){
+  const token=await getAccessToken();
+  const access=await getMyAccessContext({data:{token}});
+  // Keep the administrator in the dedicated management workspace.
+  await navigate({to:access.primaryRole==="admin"?"/admin":"/compte",replace:true});
+ }
  useEffect(()=>{
   if(!authClient)return;
-  authClient.getSession().then(({data})=>{
-   if(data?.user?.emailVerified)navigate({to:"/compte"});
+  let active=true;
+  authClient.getSession().then(async({data})=>{
+   if(data?.user?.emailVerified){
+    try{await openWorkspace();}catch(error){if(active)setMessage(error.message||"Impossible d'ouvrir votre espace.");}
+   }
   }).catch(()=>{});
+  return()=>{active=false;};
  },[navigate]);
  function switchMode(next){setMode(next);setMessage("");setOtp("");}
  function errorMessage(result,fallback){if(result?.error)throw new Error(result.error.message||fallback);}
@@ -46,7 +57,7 @@ function AuthPage(){
      setMode("verify");setMessage("Vérifiez votre adresse avant d'accéder au compte.");
      return;
     }
-    navigate({to:"/compte"});return;
+    await openWorkspace();return;
    }
    if(mode==="forgot"){
     const result=await emailOtp.forgetPassword(email.trim());
@@ -71,7 +82,7 @@ function AuthPage(){
      const signed=await authClient.signIn.email({email:email.trim(),password});
      errorMessage(signed,"Adresse vérifiée. Connectez-vous avec votre mot de passe.");
     }
-    navigate({to:"/compte"});
+    await openWorkspace();
    }
   }catch(error){setMessage(error.message||"Une erreur est survenue.");}
   finally{setPending(false);}
