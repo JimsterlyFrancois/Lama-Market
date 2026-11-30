@@ -357,15 +357,19 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
       message:messages[data.status]||"Le statut de votre livraison a été modifié.",
       data:{orderId:delivery.rows[0].order_id,orderNumber:delivery.rows[0].order_number,status:data.status},
     });
-    return {ok:true};
     if(data.status==="failed"||data.status==="returned"){
-      await (await import("./notifications.server")).createAdminNotification(db,{
-        type:"delivery_attention",
-        title:data.status==="failed"?"Échec de livraison à traiter":"Retour de commande",
-        message:"La commande "+delivery.rows[0].order_number+" nécessite une action administrative. "+(clean(data.failureReason,300)||clean(data.note,300)),
-        data:{orderId:delivery.rows[0].order_id,deliveryId:data.deliveryId,status:data.status},
-      });
+      try {
+        await (await import("./notifications.server")).createAdminNotification(db,{
+          type:"delivery_attention",
+          title:data.status==="failed"?"Échec de livraison à traiter":"Retour de commande",
+          message:"La commande "+delivery.rows[0].order_number+" nécessite une action administrative. "+(clean(data.failureReason,300)||clean(data.note,300)),
+          data:{orderId:delivery.rows[0].order_id,deliveryId:data.deliveryId,status:data.status},
+        });
+      } catch (notificationError) {
+        console.error("L'alerte administrative de livraison n'a pas pu être envoyée.", notificationError);
+      }
     }
+    return {ok:true};
 
   }catch(e){await client.query("rollback");throw e;}finally{client.release();}
 });
@@ -434,8 +438,22 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
     await client.query("begin");
     const order = await client.query("select id,customer_id,order_number,status,delivery_status,payment_status from public.orders where id=$1 for update", [data.orderId]);
     if (!order.rowCount) fail("Commande introuvable.");
-    if (data.status === "completed" && (order.rows[0].delivery_status !== "delivered" || !["paid","cash_collected"].includes(order.rows[0].payment_status))) fail("Une commande ne peut être terminée qu'après livraison et règlement confirmé.");
+    const transitions = {
+      pending: ["confirmed", "cancelled"],
+      confirmed: ["preparing", "cancelled"],
+      preparing: ["ready_for_delivery", "cancelled"],
+      ready_for_delivery: ["completed", "cancelled"],
+      completed: [],
+      cancelled: [],
+    };
+    if (!(transitions[order.rows[0].status] || []).includes(data.status)) {
+      fail("Cette étape n'est pas autorisée depuis le statut actuel de la commande.");
+    }
+    if (data.status === "completed" && (order.rows[0].delivery_status !== "delivered" || !["paid","cash_collected"].includes(order.rows[0].payment_status))) {
+      fail("Une commande ne peut être terminée qu'après livraison et règlement confirmé.");
+    }
     if (data.status === "cancelled") {
+      if (order.rows[0].delivery_status === "delivered") fail("Cette commande a déjà été remise au destinataire. Traitez-la depuis le service client.");
       if (["paid","cash_collected","partially_refunded"].includes(order.rows[0].payment_status)) fail("Cette commande a déjà reçu un paiement. Enregistrez d'abord le remboursement avant l'annulation.");
       const reservations = await client.query("select product_id,quantity from public.stock_reservations where order_item_id in(select id from public.order_items where order_id=$1) and status='reserved' for update", [data.orderId]);
       for (const reservation of reservations.rows) {
@@ -445,7 +463,7 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
       await client.query("update public.stock_reservations set status='released',released_at=now() where order_item_id in(select id from public.order_items where order_id=$1) and status='reserved'", [data.orderId]);
       await client.query("update public.deliveries set status='returned',updated_at=now() where order_id=$1 and status not in('delivered','returned')", [data.orderId]);
       await client.query("update public.payments set status='cancelled',updated_at=now() where order_id=$1 and status='pending'", [data.orderId]);
-      await client.query("update public.orders set payment_status=case when payment_status='pending' then 'failed' else payment_status end,cancelled_at=now(),updated_at=now() where id=$1", [data.orderId]);
+      await client.query("update public.orders set payment_status=case when payment_status in ('cash_due','unpaid') then 'unpaid' when payment_status='pending' then 'failed' else payment_status end,delivery_status='returned',cancelled_at=now(),updated_at=now() where id=$1", [data.orderId]);
     }
     await client.query("update public.orders set status=$2,updated_at=now() where id=$1", [data.orderId,data.status]);
     await client.query("insert into public.order_status_history(order_id,previous_status,new_status,note,actor_id) values($1,$2,$3,$4,$5)", [data.orderId,order.rows[0].status,data.status,clean(data.note,500)||null,admin.id]);
@@ -457,15 +475,19 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
       message:"Votre commande "+order.rows[0].order_number+" est maintenant "+(labels[data.status]||data.status)+".",
       data:{orderId:data.orderId,orderNumber:order.rows[0].order_number,status:data.status},
     });
-    return {ok:true};
     if(data.status==="cancelled"){
-      await (await import("./notifications.server")).createAdminNotification(db,{
-        type:"order_cancelled",
-        title:"Commande annulée",
-        message:"La commande "+order.rows[0].order_number+" a été annulée par l'administration.",
-        data:{orderId:data.orderId,orderNumber:order.rows[0].order_number},
-      });
+      try {
+        await (await import("./notifications.server")).createAdminNotification(db,{
+          type:"order_cancelled",
+          title:"Commande annulée",
+          message:"La commande "+order.rows[0].order_number+" a été annulée par l'administration.",
+          data:{orderId:data.orderId,orderNumber:order.rows[0].order_number},
+        });
+      } catch (notificationError) {
+        console.error("L'alerte administrative d'annulation n'a pas pu être envoyée.", notificationError);
+      }
     }
+    return {ok:true};
 
   } catch(e) { await client.query("rollback"); throw e; } finally { client.release(); }
 });

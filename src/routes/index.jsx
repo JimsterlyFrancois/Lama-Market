@@ -66,7 +66,7 @@ function HomePage() {
     const normalized = query.trim().toLocaleLowerCase("fr");
     let result = products.filter((product) => {
       const matchesCategory = category === "tous" || product.category === category;
-      const searchable = [product.name, product.description, product.category]
+      const searchable = [product.name, product.description, product.category, product.category_name]
         .filter(Boolean)
         .join(" ")
         .toLocaleLowerCase("fr");
@@ -96,7 +96,10 @@ function HomePage() {
           <a href="#categories">Catégories</a>
           <a href="#avantages">Nos engagements</a>
         </nav>
-        <a className="header-cta" href="#catalogue"><ShoppingBasket size={17} /> Voir les produits</a>
+        <div className="header-actions">
+          <a className="header-account" href="/auth">Mon compte</a>
+          <a className="header-cta" href="/panier"><ShoppingBasket size={17} /> Mon panier</a>
+        </div>
       </header>
 
       <section className="hero">
