@@ -7,6 +7,7 @@ import {
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import ProductImageViewer from "../components/site/ProductImageViewer";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -198,6 +199,7 @@ function HomePage() {
 }
 
 function ProductCard({ product, onAdd }) {
+  const [viewerOpen, setViewerOpen] = useState(false);
   const categoryName = product.category_name || CATEGORIES.find((item) => item.value === product.category)?.label || product.category;
   const gallery = Array.isArray(product.images) ? product.images : [];
   const mainImage = gallery.find((image) => image.isPrimary)?.url || gallery[0]?.url || product.image_url;
@@ -205,7 +207,7 @@ function ProductCard({ product, onAdd }) {
   return (
     <article className="product-card">
       <div className="product-image-wrap">
-        {mainImage ? <img className="product-image" src={mainImage} alt={product.name} loading="lazy" /> : <div className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></div>}
+        {mainImage ? <button type="button" className="product-image-open" onClick={() => setViewerOpen(true)} aria-label={`Voir les photos et détails de ${product.name}`}><img className="product-image" src={mainImage} alt={product.name} loading="lazy" /></button> : <div className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></div>}
         {product.badge && <span className="product-badge">{product.badge}</span>}
         {!available && <span className="stock-badge">Épuisé</span>}
       </div>
@@ -219,6 +221,7 @@ function ProductCard({ product, onAdd }) {
         </div>
         <button className="add-cart-button" type="button" disabled={!available} onClick={onAdd}>Ajouter au panier</button>
       </div>
+      <ProductImageViewer product={{...product, images: gallery, image_url: mainImage}} open={viewerOpen} onOpenChange={setViewerOpen} />
     </article>
   );
 }
