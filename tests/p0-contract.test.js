@@ -184,6 +184,7 @@ test("P2: login and the professional profile entry are visible and staff access 
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const auth = await read("../src/routes/auth.jsx");
   const account = await read("../src/routes/compte.jsx");
+  const admin = await read("../src/routes/admin.jsx");
   const serverAuth = await read("../src/lib/auth.server.js");
   const commerce = await read("../src/lib/commerce.js");
   const workspace = await read("../src/routes/espace.jsx");
