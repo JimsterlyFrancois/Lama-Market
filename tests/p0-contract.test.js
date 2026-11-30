@@ -185,10 +185,11 @@ test("P2: login and the professional profile entry are visible and staff access 
   const auth = await read("../src/routes/auth.jsx");
   const account = await read("../src/routes/compte.jsx");
   const serverAuth = await read("../src/lib/auth.server.js");
+  const commerce = await read("../src/lib/commerce.js");
   const workspace = await read("../src/routes/espace.jsx");
   assert.match(header,/Connexion/);
   assert.match(menu,/UserRound/);
-  assert.match(menu,/Paramètres et mon compte/);
+  assert.match(menu,/Mon compte/);
   assert.match(menu,/Ouvrir mon espace/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
   assert.match(auth,/getMyAccessContext/);
