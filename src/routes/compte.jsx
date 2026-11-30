@@ -1,6 +1,7 @@
 import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { authClient,getAccessToken } from "../lib/auth-client";
+import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { Camera,UserRound } from "lucide-react";
 import { getMyProfile,updateMyProfile,getProfilePhotoUploadUrl,getMyNotifications,getMyAddresses,saveMyAddress,deleteMyAddress,getMyNotificationPreferences,updateMyNotificationPreferences,getMyAccessContext } from "../lib/commerce";
 export const Route=createFileRoute("/compte")({component:ProfilePage});
@@ -20,6 +21,7 @@ function ProfilePage(){
   }catch(e){setNotice(e.message);}
  }
  useEffect(()=>{load();},[]);
+ useRealtimeSync(load);
  async function save(e){e.preventDefault();setBusy(true);try{const token=await getAccessToken();await updateMyProfile({data:{token,phone:profile.phone,preferredName:profile.preferred_name}});setNotice("Profil enregistré.");}catch(e){setNotice(e.message);}finally{setBusy(false);}}
  async function uploadProfilePhoto(event){
   const file=event.target.files?.[0];if(!file)return;
