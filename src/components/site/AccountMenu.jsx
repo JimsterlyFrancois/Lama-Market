@@ -81,8 +81,8 @@ export default function AccountMenu() {
     <div className="relative flex items-center gap-2">
       {roleLabel && <span className="rounded-full border border-border bg-card px-3 py-2 text-[11px] font-bold text-foreground shadow-sm">{roleLabel}</span>}
       <button type="button" onClick={() => setOpen(value => !value)}
-        aria-label="Ouvrir l'espace personnel" aria-expanded={open}
-        aria-haspopup="menu" title="Espace personnel et professionnel" className={buttonClass}>
+        aria-label={destination === "/admin" ? "Ouvrir l’administration" : "Ouvrir l’espace personnel"} aria-expanded={open}
+        aria-haspopup="menu" title={destination === "/admin" ? "Administration Lama Market" : "Espace personnel et professionnel"} className={buttonClass}>
         {avatarUrl?<img className="account-menu-avatar" src={avatarUrl} alt=""/>:<UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true"/>}
       </button>
       {open && (
@@ -91,13 +91,22 @@ export default function AccountMenu() {
           <p className="truncate px-3 py-2 text-xs font-bold">{user.name || user.email}</p>
           {roleLabel && <p className="px-3 pb-2 text-xs text-primary">{roleLabel}</p>}
           <div className="my-1 border-t border-border" />
-          <Link role="menuitem" to="/compte" onClick={() => setOpen(false)}
-            className="block rounded-xl px-3 py-2.5 text-sm hover:bg-secondary">Paramètres et mon compte</Link>
-          {destination !== "/compte" && (
-            <Link role="menuitem" to={destination} onClick={() => setOpen(false)}
+          {destination === "/admin" ? (
+            <Link role="menuitem" to="/admin" onClick={() => setOpen(false)}
               className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-secondary">
-              <LayoutDashboard className="h-4 w-4" /> Ouvrir mon espace {roleLabel}
+              <LayoutDashboard className="h-4 w-4" /> Tableau de bord ADM
             </Link>
+          ) : (
+            <>
+              <Link role="menuitem" to="/compte" onClick={() => setOpen(false)}
+                className="block rounded-xl px-3 py-2.5 text-sm hover:bg-secondary">Mon compte</Link>
+              {destination !== "/compte" && (
+                <Link role="menuitem" to={destination} onClick={() => setOpen(false)}
+                  className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-secondary">
+                  <LayoutDashboard className="h-4 w-4" /> Ouvrir mon espace {roleLabel}
+                </Link>
+              )}
+            </>
           )}
           <div className="my-1 border-t border-border" />
           <button role="menuitem" type="button" onClick={logout}
