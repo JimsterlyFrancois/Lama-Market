@@ -42,3 +42,26 @@ test("catalogue and admin gallery images stay compact without changing source fi
   assert.match(css, /html\[data-theme="dark"\] \.product-detail-price strong \{ color: #b4d47a; \}/);
   assert.match(css, /\.product-card \.product-description \{[\s\S]*font-size: 12px/);
 });
+
+
+test("product visualisation replaces failed remote images with an offline-safe placeholder", async () => {
+  const dialog = await read("../src/components/site/ProductDetailDialog.jsx");
+  const route = await read("../src/routes/index.jsx");
+  assert.match(dialog, /onError=\{\(\) => markImageFailed\(activeImage\.url\)\}/);
+  assert.match(dialog, /failedImageUrls\.has\(activeImage\.url\)/);
+  assert.match(dialog, /Aperçu indisponible\. Vérifiez votre connexion\./);
+  assert.match(route, /imageUnavailable/);
+  assert.match(route, /onError=\{\(\) => setImageUnavailable\(true\)\}/);
+});
+
+test("signed-in header uses the uploaded profile picture and profile route accepts a photo", async () => {
+  const route = await read("../src/routes/index.jsx");
+  const menu = await read("../src/components/site/AccountMenu.jsx");
+  const profile = await read("../src/routes/compte.jsx");
+  assert.match(route, /<AccountMenu compact \/>/);
+  assert.match(menu, /profile\?\.profile\?\.image \|\| current\.image/);
+  assert.match(menu, /onError=\{\(\) => setAvatarUrl\(""\)\}/);
+  assert.match(profile, /getProfilePhotoUploadUrl/);
+  assert.match(profile, /accept="image\/jpeg,image\/png,image\/webp"/);
+  assert.match(profile, /avatarUrl:signed\.publicUrl/);
+});
