@@ -190,8 +190,8 @@ test("P2: login and the professional profile entry are visible and staff access 
   assert.match(menu,/Paramètres et mon compte/);
   assert.match(menu,/Ouvrir mon espace/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
-  assert.match(auth,/navigate\(\{to:"\\/compte"\}\)/);
-  assert.doesNotMatch(auth,/navigate\(\{to:"\\/espace"\}\)/);
+  assert.ok(auth.includes('navigate({to:"/compte"})'));
+  assert.ok(!auth.includes('navigate({to:"/espace"})'));
   assert.match(account,/access\?\.primaryRole !== "customer"/);
   assert.match(serverAuth,/requireRole/);
   assert.match(workspace,/navigate\(\{ to: "\/compte", replace: true \}\)/);
