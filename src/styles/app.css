@@ -495,3 +495,24 @@ html[data-theme="dark"] .product-detail-main-image {
   }
   .product-detail-description p { font-size: 13px; }
 }
+
+
+/* Keep prices and secondary catalogue labels readable at real device sizes. */
+.product-card .product-category { font-size: 10px; }
+.product-card .product-description {
+  min-height: 3.2em;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.product-card .stock-status,
+.product-card .stock-status.unavailable { font-size: 10px; }
+.product-detail-price strong { color: #176b45; }
+.product-detail-no-image { color: var(--product-dialog-muted); }
+html[data-theme="dark"] .product-detail-price strong { color: #b4d47a; }
+@media (max-width: 640px) {
+  .product-card .product-info { padding: 13px; }
+  .product-card .product-info h3 { font-size: 13px; }
+  .product-card .product-description { font-size: 11px; }
+  .product-card .stock-status,
+  .product-card .stock-status.unavailable { font-size: 9px; }
+}
