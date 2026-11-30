@@ -51,7 +51,7 @@ test("server-side permissions are derived from verified Neon identity and databa
   assert.ok(!auth.includes("payload.role"));
 });
 
-test("the animated storefront cover is uploadable only by administrators", async () => {
+test("the storefront cover supports original image formats and is uploadable only by administrators", async () => {
   const storage = await read("../src/lib/storage.server.js");
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
