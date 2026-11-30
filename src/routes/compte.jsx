@@ -117,7 +117,7 @@ function ProfilePage(){
     </label>
    </section>
    <section className="commerce-panel">
-    <h2>Accès rapides</h2><p><Link to="/espace">Mon espace autorisé →</Link></p><p><Link to="/commandes">Mes commandes →</Link></p><p><Link to="/panier">Mon panier →</Link></p>
+    <h2>Accès rapides</h2>{access?.primaryRole && access.primaryRole !== "customer" && <p><Link to="/espace">{access.primaryRole === "admin" ? "Accéder à l’administration →" : "Ouvrir mon espace professionnel →"}</Link></p>}<p><Link to="/commandes">Mes commandes →</Link></p><p><Link to="/panier">Mon panier →</Link></p>
     <h3>Notifications récentes</h3>{notifications.slice(0,10).map(n=><div className="notification-row" key={n.id}><strong>{n.title}</strong><p>{n.message}</p><small>{new Date(n.created_at).toLocaleString("fr-FR")} · E-mail : {n.email_status||"non envoyé"}{n.email_error?" · "+n.email_error:""}</small></div>)}
    </section>
   </div>
