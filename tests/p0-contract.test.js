@@ -315,3 +315,23 @@ test("P3: first-run admin guidance requires real products and real delivery rate
   assert.match(admin, /frais réellement pratiqués/);
   assert.match(admin, /MonCash et NatCash restent désactivés/);
 });
+
+
+test("P4: stock-reservation expiry also closes the order payment and delivery states", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const expiry = commerce.slice(commerce.indexOf("async function releaseExpiredStockReservations"), commerce.indexOf("export const adminReleaseExpiredReservations"));
+  assert.match(expiry, /payment_status=case when payment_status in \('cash_due','unpaid'\) then 'unpaid'/);
+  assert.match(expiry, /delivery_status='failed'/);
+  assert.match(expiry, /update public\.payments set status='cancelled'/);
+});
+
+test("P4: returned courier deliveries reconcile unpaid payments and cannot be reassigned after cancellation", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const courier = commerce.slice(commerce.indexOf("export const courierUpdateDelivery"), commerce.indexOf("export const getMyNotifications"));
+  const assignment = commerce.slice(commerce.indexOf("export const adminAssignCourier"), commerce.indexOf("export const getCourierDeliveries"));
+  const adminDeliveries = commerce.slice(commerce.indexOf("export const getAdminDeliveries"), commerce.indexOf("export const getStorefrontSettings"));
+  assert.match(courier, /update public\.payments set status='cancelled'/);
+  assert.match(courier, /payment_status=case when payment_status in \('cash_due','unpaid'\) then 'unpaid'/);
+  assert.match(assignment, /o\.status<>'cancelled'/);
+  assert.match(adminDeliveries, /o\.status order_status/);
+});
