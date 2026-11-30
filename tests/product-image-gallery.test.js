@@ -14,7 +14,7 @@ test("catalogue image opens a product details dialog", async () => {
 test("product details expose full description and associated gallery images", async () => {
   const dialog = await read("../src/components/site/ProductDetailDialog.jsx");
   assert.match(dialog, /product\.description/);
-  assert.match(dialog, /product\.images/);
+  assert.match(dialog, /product\?\.images/);
   assert.match(dialog, /product-detail-thumbnails/);
   assert.match(dialog, /changeImage/);
   assert.match(dialog, /object|images/);
