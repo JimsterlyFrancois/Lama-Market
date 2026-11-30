@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { Star, Plus, Heart } from "lucide-react";
+import ProductImageViewer from "@/components/site/ProductImageViewer";
 import { Image } from "@/components/ui/image";
 import { useCart, formatPrice } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function ProductCard({ product }) {
+  const [viewerOpen, setViewerOpen] = useState(false);
   const { addItem, toggleFavorite, isFavorite, activeBasket } = useCart();
   const favorite = isFavorite(product.id);
   const hasPromo = Boolean(product.old_price);
@@ -19,11 +22,13 @@ export default function ProductCard({ product }) {
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-[28px] border border-black/5 bg-card shadow-[0_18px_45px_-28px_rgba(6,78,59,0.35)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:shadow-[0_28px_60px_-25px_rgba(6,78,59,0.35)] focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
       <div className="relative overflow-hidden rounded-t-[28px] bg-secondary/60">
-        <Image
-          src={product.image_url}
-          alt={product.name}
-          className="aspect-[4/5] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-        />
+        <button type="button" className="product-image-open aspect-square" onClick={() => setViewerOpen(true)} aria-label={`Voir les photos et détails de ${product.name}`}>
+          <Image
+            src={product.image_url}
+            alt={product.name}
+            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        </button>
         {product.badge && (
           <span
             className={cn(
@@ -86,6 +91,7 @@ export default function ProductCard({ product }) {
           </button>
         </div>
       </div>
+      <ProductImageViewer product={product} open={viewerOpen} onOpenChange={setViewerOpen} />
     </article>
   );
 }
