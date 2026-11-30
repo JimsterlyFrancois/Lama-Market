@@ -206,11 +206,12 @@ function ProductCard({ product, onAdd }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <article className="product-card">
-      <div className="product-image-wrap">
+      <button type="button" className="product-image-wrap product-image-open" onClick={() => setDetailsOpen(true)} aria-label={`Voir les détails et les photos de ${product.name}`}>
         {mainImage ? <img className="product-image" src={mainImage} alt={product.name} loading="lazy" /> : <div className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></div>}
         {product.badge && <span className="product-badge">{product.badge}</span>}
         {!available && <span className="stock-badge">Épuisé</span>}
-      </div>
+        <span className="product-image-view-hint">Voir le produit</span>
+      </button>
       <div className="product-info">
         <span className="product-category">{categoryName}</span>
         <h3>{product.name}</h3>
@@ -221,6 +222,7 @@ function ProductCard({ product, onAdd }) {
         </div>
         <button className="add-cart-button" type="button" disabled={!available} onClick={onAdd}>Ajouter au panier</button>
       </div>
+      <ProductDetailDialog product={product} open={detailsOpen} onOpenChange={setDetailsOpen} />
     </article>
   );
 }
