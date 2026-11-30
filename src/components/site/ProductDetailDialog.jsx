@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Image as ImageIcon, X } from "lucide-react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 const money = new Intl.NumberFormat("fr-HT", {
   style: "currency",
@@ -24,20 +23,35 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
   }, [product]);
 
   const [activeIndex, setActiveIndex] = useState(0);
-  useEffect(() => setActiveIndex(0), [product?.id, open]);
-
-  if (!product) return null;
-  const activeImage = images[activeIndex];
   const changeImage = (direction) => {
     if (images.length < 2) return;
     setActiveIndex((current) => (current + direction + images.length) % images.length);
   };
 
+  useEffect(() => setActiveIndex(0), [product?.id, open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onOpenChange(false);
+      if (images.length > 1 && event.key === "ArrowRight") changeImage(1);
+      if (images.length > 1 && event.key === "ArrowLeft") changeImage(-1);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onOpenChange, images.length]);
+
+  if (!product || !open) return null;
+  const activeImage = images[activeIndex];
+
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="product-detail-overlay" />
-        <DialogPrimitive.Content className="product-detail-dialog" aria-describedby="product-detail-description">
+    <div className="product-detail-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onOpenChange(false); }}>
+      <div className="product-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="product-detail-title" aria-describedby="product-detail-description" tabIndex={-1}>
         <div className="product-detail-layout">
           <div className="product-detail-media">
             <div className="product-detail-main-image">
@@ -62,10 +76,10 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
                     key={image.id || image.url}
                     className={index === activeIndex ? "selected" : ""}
                     onClick={() => setActiveIndex(index)}
-                    aria-label={`Afficher la photo ${index + 1}`}
+                    aria-label={"Afficher la photo " + (index + 1)}
                     aria-pressed={index === activeIndex}
                   >
-                    <img src={image.url} alt={image.altText || `Photo ${index + 1} de ${product.name}`} />
+                    <img src={image.url} alt={image.altText || ("Photo " + (index + 1) + " de " + product.name)} />
                   </button>
                 ))}
               </div>
@@ -74,11 +88,11 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
           <section className="product-detail-copy">
             <div className="product-detail-heading">
               <span className="product-category">{product.category_name || product.category}</span>
-              <DialogPrimitive.Title className="product-detail-title">{product.name}</DialogPrimitive.Title>
-              <DialogPrimitive.Description className="product-detail-meta">
+              <h2 id="product-detail-title" className="product-detail-title">{product.name}</h2>
+              <p className="product-detail-meta">
                 {Number(product.stock ?? 0) > 0 ? "Disponible" : "Indisponible"}
-                {product.sku ? ` · Réf. ${product.sku}` : ""}
-              </DialogPrimitive.Description>
+                {product.sku ? " · Réf. " + product.sku : ""}
+              </p>
             </div>
             <div className="product-detail-price">
               <strong>{money.format(Number(product.price) || 0)}</strong>
@@ -89,12 +103,11 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
               <p id="product-detail-description">{product.description?.trim() || "Aucune description supplémentaire n’a été renseignée pour ce produit."}</p>
             </div>
             {product.badge && <span className="product-detail-badge">{product.badge}</span>}
-            <p className="product-detail-stock">{Number(product.stock ?? 0) > 0 ? `${product.stock} en stock` : "Actuellement en rupture de stock"}</p>
+            <p className="product-detail-stock">{Number(product.stock ?? 0) > 0 ? product.stock + " en stock" : "Actuellement en rupture de stock"}</p>
           </section>
         </div>
-        <DialogPrimitive.Close className="product-detail-close" aria-label="Fermer"><X size={18} /></DialogPrimitive.Close>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+        <button type="button" className="product-detail-close" aria-label="Fermer" onClick={() => onOpenChange(false)}><X size={18} /></button>
+      </div>
+    </div>
   );
 }
