@@ -209,7 +209,7 @@ function AdminPage(){
  }
 
  return <main className="commerce-page">
-  <header className="commerce-header"><Link to="/">← Boutique</Link><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><Link to="/equipe">Espace équipe</Link><Link to="/compte">Mon compte</Link></header>
+  <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
    <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
    {message&&<div className="form-message admin-notice" role="status">{message}</div>}
