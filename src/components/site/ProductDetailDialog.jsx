@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Image as ImageIcon } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ChevronLeft, ChevronRight, Image as ImageIcon, X } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 
 const money = new Intl.NumberFormat("fr-HT", {
   style: "currency",
@@ -40,8 +34,10 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="product-detail-dialog">
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="product-detail-overlay" />
+        <DialogPrimitive.Content className="product-detail-dialog" aria-describedby="product-detail-description">
         <div className="product-detail-layout">
           <div className="product-detail-media">
             <div className="product-detail-main-image">
@@ -76,27 +72,29 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
             )}
           </div>
           <section className="product-detail-copy">
-            <DialogHeader>
+            <div className="product-detail-heading">
               <span className="product-category">{product.category_name || product.category}</span>
-              <DialogTitle>{product.name}</DialogTitle>
-              <DialogDescription>
+              <DialogPrimitive.Title className="product-detail-title">{product.name}</DialogPrimitive.Title>
+              <DialogPrimitive.Description className="product-detail-meta">
                 {Number(product.stock ?? 0) > 0 ? "Disponible" : "Indisponible"}
                 {product.sku ? ` · Réf. ${product.sku}` : ""}
-              </DialogDescription>
-            </DialogHeader>
+              </DialogPrimitive.Description>
+            </div>
             <div className="product-detail-price">
               <strong>{money.format(Number(product.price) || 0)}</strong>
               {product.old_price && Number(product.old_price) > Number(product.price) && <del>{money.format(Number(product.old_price))}</del>}
             </div>
             <div className="product-detail-description">
               <h3>Description</h3>
-              <p>{product.description?.trim() || "Aucune description supplémentaire n’a été renseignée pour ce produit."}</p>
+              <p id="product-detail-description">{product.description?.trim() || "Aucune description supplémentaire n’a été renseignée pour ce produit."}</p>
             </div>
             {product.badge && <span className="product-detail-badge">{product.badge}</span>}
             <p className="product-detail-stock">{Number(product.stock ?? 0) > 0 ? `${product.stock} en stock` : "Actuellement en rupture de stock"}</p>
           </section>
         </div>
-      </DialogContent>
-    </Dialog>
+        <DialogPrimitive.Close className="product-detail-close" aria-label="Fermer"><X size={18} /></DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
