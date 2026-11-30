@@ -666,6 +666,49 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   return { staffRole: staff.staffRole, profile: profile.rows[0] || null, orders: orders.rows, products: products.rows, payments: payments.rows };
 });
 
+// Downloadable reports are generated on demand and scoped to the signed-in staff role.
+export const getStaffReport = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token);
+  const db = await getDb();
+  const role = staff.staffRole;
+  const canSeeOrders = ["admin", "manager", "cashier", "fulfillment"].includes(role);
+  const canSeePayments = ["admin", "manager", "cashier"].includes(role);
+  const canSeeInventory = ["admin", "manager", "inventory"].includes(role);
+  const [orders, payments, products, stockMovements] = await Promise.all([
+    canSeeOrders
+      ? db.query(`select order_number,status,payment_status,delivery_status,total,created_at
+          from public.orders where created_at >= now()-interval '90 days'
+          order by created_at desc limit 1000`)
+      : Promise.resolve({ rows: [] }),
+    canSeePayments
+      ? db.query(`select o.order_number,p.method,p.amount,p.status,p.external_reference,p.created_at
+          from public.payments p join public.orders o on o.id=p.order_id
+          where p.created_at >= now()-interval '90 days'
+          order by p.created_at desc limit 1000`)
+      : Promise.resolve({ rows: [] }),
+    canSeeInventory
+      ? db.query(`select name,sku,category,stock,low_stock_threshold,is_active
+          from public.products where deleted_at is null order by name limit 1000`)
+      : Promise.resolve({ rows: [] }),
+    canSeeInventory
+      ? db.query(`select p.name product_name,sm.quantity_delta,sm.movement_type,sm.note,sm.created_at
+          from public.stock_movements sm join public.products p on p.id=sm.product_id
+          where sm.created_at >= now()-interval '90 days'
+          order by sm.created_at desc limit 1000`)
+      : Promise.resolve({ rows: [] }),
+  ]);
+  return {
+    role,
+    generatedAt: new Date().toISOString(),
+    periodDays: 90,
+    orders: orders.rows,
+    payments: payments.rows,
+    products: products.rows,
+    stockMovements: stockMovements.rows,
+  };
+});
+
+
 export const adminListStaff = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const db = await getDb();
