@@ -568,17 +568,14 @@ export const searchProductImages = createServerFn({ method: "GET" }).validator((
   url.searchParams.set("page_size", "12");
   url.searchParams.set("license_type", "commercial,modification");
   url.searchParams.set("mature", "false");
-  url.searchParams.set("extension", "jpg");
   let response;
   try { response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) }); }
   catch { fail("La recherche d'images est momentanément indisponible. Réessayez."); }
   if (!response.ok) fail(response.status === 429 ? "La recherche d'images est temporairement limitée. Réessayez plus tard." : "Le service de recherche d'images n'a pas répondu correctement.", 502);
   const payload = await response.json().catch(() => null);
-  const results = (payload?.results || []).filter((item) => {
-    if (!/^[0-9a-f-]{36}$/i.test(String(item.id || ""))) return false;
-    try { return new URL(item.thumbnail).origin === "https://api.openverse.org"; } catch { return false; }
-  }).map((item) => ({
-    id: item.id, title: clean(item.title || "Image sans titre", 180), thumbnail: item.thumbnail,
+  const results = (payload?.results || []).filter((item) => /^[0-9a-f-]{36}$/i.test(String(item.id || ""))).map((item) => ({
+    id: item.id, title: clean(item.title || "Image sans titre", 180),
+    thumbnail: "https://api.openverse.org/v1/images/" + encodeURIComponent(item.id) + "/thumb/",
     creator: clean(item.creator || "Auteur non renseigné", 120), creatorUrl: item.creator_url || null,
     license: clean(item.license || "Licence non renseignée", 30), licenseVersion: clean(item.license_version || "", 20),
     licenseUrl: item.license_url || null, sourceUrl: item.foreign_landing_url || null,

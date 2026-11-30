@@ -370,6 +370,7 @@ test("P5: administrators can search commercially usable Openverse images by prod
   const admin = await read("../src/routes/admin.jsx");
   assert.match(commerce, /export const searchProductImages/);
   assert.match(commerce, /license_type", "commercial,modification"/);
+  assert.match(commerce, /api\.openverse\.org\/v1\/images\/" \+ encodeURIComponent\(item\.id\) \+ "\/thumb/);
   assert.match(commerce, /export const adminImportProductImage/);
   assert.match(storage, /api\.openverse\.org\/v1\/images/);
   assert.match(storage, /permittedLicenses/);
