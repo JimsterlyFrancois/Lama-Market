@@ -286,7 +286,7 @@ export const adminAssignCourier = createServerFn({ method: "POST" }).validator((
     await client.query("begin");
     const courier=await client.query("select user_id from public.courier_profiles where user_id=$1 and is_active=true for update",[data.courierId]);
     if(!courier.rowCount) fail("Livreur actif introuvable.");
-    const assigned=await client.query("update public.deliveries set courier_id=$2,assigned_by=$3,status='assigned',assigned_at=now(),updated_at=now() where id=$1 and status in ('unassigned','failed') returning order_id",[data.deliveryId,data.courierId,admin.id]);
+    const assigned=await client.query("update public.deliveries d set courier_id=$2,assigned_by=$3,status='assigned',assigned_at=now(),updated_at=now() from public.orders o where d.id=$1 and d.order_id=o.id and o.status<>'cancelled' and d.status in ('unassigned','failed') returning d.order_id",[data.deliveryId,data.courierId,admin.id]);
     if(!assigned.rowCount) fail("Livraison introuvable ou déjà attribuée.");
     await client.query("update public.orders set delivery_status='assigned',updated_at=now() where id=$1",[assigned.rows[0].order_id]);
     await client.query("insert into public.delivery_events(delivery_id,status,note,actor_id) values($1,'assigned','Livreur affecté',$2)",[data.deliveryId,admin.id]);
@@ -338,7 +338,8 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
         await client.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,reference_type,reference_id,note,created_by) values($1,$2,'return','order',$3,'Stock retourné après échec de remise',$4)",[reservation.product_id,reservation.quantity,delivery.rows[0].order_id,courier.id]);
         await client.query("update public.stock_reservations set status='released',released_at=now() where id=$1",[reservation.id]);
       }
-      await client.query("update public.orders set status='cancelled',cancelled_at=now(),updated_at=now() where id=$1",[delivery.rows[0].order_id]);
+      await client.query("update public.payments set status='cancelled',updated_at=now() where order_id=$1 and status='pending'",[delivery.rows[0].order_id]);
+      await client.query("update public.orders set status='cancelled',payment_status=case when payment_status in ('cash_due','unpaid') then 'unpaid' when payment_status='pending' then 'failed' else payment_status end,cancelled_at=now(),updated_at=now() where id=$1",[delivery.rows[0].order_id]);
       await client.query("insert into public.order_status_history(order_id,previous_status,new_status,note,actor_id) values($1,$2,'cancelled',$3,$4)",[delivery.rows[0].order_id,delivery.rows[0].order_status,clean(data.note,500),courier.id]);
     }
 
@@ -495,7 +496,7 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
 export const getAdminDeliveries = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const db = await getDb();
-  const result = await db.query("select d.id,d.status,d.fee,d.scheduled_at,d.proof_url,d.failure_reason,d.courier_note,o.id order_id,o.order_number,o.total,o.payment_status,o.address_snapshot,o.customer_id,cp.display_name courier_name,cp.user_id courier_id from public.deliveries d join public.orders o on o.id=d.order_id left join public.courier_profiles cp on cp.user_id=d.courier_id order by d.created_at desc limit 50");
+  const result = await db.query("select d.id,d.status,d.fee,d.scheduled_at,d.proof_url,d.failure_reason,d.courier_note,o.id order_id,o.order_number,o.status order_status,o.total,o.payment_status,o.address_snapshot,o.customer_id,cp.display_name courier_name,cp.user_id courier_id from public.deliveries d join public.orders o on o.id=d.order_id left join public.courier_profiles cp on cp.user_id=d.courier_id order by d.created_at desc limit 50");
   return result.rows;
 });
 
@@ -893,9 +894,10 @@ async function releaseExpiredStockReservations(db, actorId=null) {
       await client.query("update public.products set stock=stock+$2,updated_at=now() where id=$1",[row.product_id,row.quantity]);
       await client.query("update public.stock_reservations set status='expired',released_at=now() where id=$1",[row.reservation_id]);
       await client.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,reference_type,reference_id,note,created_by) values($1,$2,'reservation_release','order',$3,'Libération après expiration de la réservation',$4)",[row.product_id,row.quantity,row.order_id,actorId]);
-      const cancelled=await client.query("update public.orders set status='cancelled',cancelled_at=now(),updated_at=now() where id=$1 and status in ('pending','confirmed')",[row.order_id]);
+      const cancelled=await client.query("update public.orders set status='cancelled',payment_status=case when payment_status in ('cash_due','unpaid') then 'unpaid' when payment_status='pending' then 'failed' else payment_status end,delivery_status='failed',cancelled_at=now(),updated_at=now() where id=$1 and status in ('pending','confirmed')",[row.order_id]);
       if(cancelled.rowCount){
         await client.query("update public.deliveries set status='failed',failure_reason='Réservation de stock expirée',updated_at=now() where order_id=$1 and status='unassigned'",[row.order_id]);
+        await client.query("update public.payments set status='cancelled',updated_at=now() where order_id=$1 and status='pending'",[row.order_id]);
         await client.query("insert into public.order_status_history(order_id,previous_status,new_status,note,actor_id) values($1,$2,'cancelled','Expiration de la réservation de stock',$3)",[row.order_id,row.previous_status,actorId]);
         await client.query("insert into public.notifications(user_id,type,title,message,data) values($1,'order_cancelled','Commande annulée','Votre commande a été annulée car la réservation de stock a expiré.',$2)",[row.customer_id,{orderNumber:row.order_number}]);
       }

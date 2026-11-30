@@ -349,11 +349,11 @@ function AdminPage(){
     </section>
 
     <section className="commerce-panel"><h2>Affecter les livraisons</h2>
-     {deliveries.filter(d=>["unassigned","failed"].includes(d.status)).map(d=><div className="admin-order-line delivery-admin-line" key={d.id}>
+     {deliveries.filter(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status)).map(d=><div className="admin-order-line delivery-admin-line" key={d.id}>
       <div><strong>{d.order_number} · {d.address_snapshot?.recipientName}</strong><small>{d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}</small><small>{d.address_snapshot?.area} · {d.address_snapshot?.city} · {d.failure_reason||""}</small></div>
       <select defaultValue="" onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
      </div>)}
-     {!deliveries.some(d=>["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
+     {!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
     </section>
 
     <section className="commerce-panel"><h2>Suivi des livraisons</h2>
