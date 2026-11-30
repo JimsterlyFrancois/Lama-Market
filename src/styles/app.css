@@ -376,3 +376,8 @@ html[data-theme="dark"] .product-detail-main-image,html[data-theme="dark"] .admi
  .product-detail-copy [data-slot="dialog-title"],.product-detail-copy h2{font-size:20px}
  .product-detail-price strong{font-size:21px}
 }
+
+.product-image-result>img{height:100px;object-fit:contain}
+.product-image-results{grid-template-columns:repeat(4,minmax(0,1fr))}
+.admin-image-preview{max-width:130px;max-height:110px;object-fit:contain}
+@media(max-width:680px){.product-image-results{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-gallery-item{width:104px}.admin-gallery-item>img{width:86px;height:78px}}
