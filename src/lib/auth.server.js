@@ -16,9 +16,21 @@ export async function requireUser(token) {
     error.status = 401;
     throw error;
   }
-  const issuer = process.env.NEON_AUTH_BASE_URL;
-  if (!issuer) throw new Error("NEON_AUTH_BASE_URL n'est pas configurée.");
-  const { payload } = await jwtVerify(token, getJwks(), { issuer });
+  const authBaseUrl = process.env.NEON_AUTH_BASE_URL;
+  if (!authBaseUrl) throw new Error("NEON_AUTH_BASE_URL n'est pas configurée.");
+  // Managed Better Auth sets both iss and aud to the Auth URL origin,
+  // not the full URL that includes the database/auth path.
+  let authOrigin;
+  try {
+    authOrigin = new URL(authBaseUrl).origin;
+  } catch {
+    throw new Error("NEON_AUTH_BASE_URL n'est pas une URL valide.");
+  }
+  const { payload } = await jwtVerify(token, getJwks(), {
+    algorithms: ["EdDSA"],
+    issuer: authOrigin,
+    audience: authOrigin,
+  });
   if (typeof payload.sub !== "string") {
     const error = new Error("Session invalide.");
     error.status = 401;
