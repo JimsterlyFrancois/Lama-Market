@@ -189,7 +189,10 @@ test("P2: login and the professional profile entry are visible and staff access 
   assert.match(menu,/UserRound/);
   assert.match(menu,/Paramètres et mon compte/);
   assert.match(menu,/Ouvrir mon espace/);
-  assert.match(auth,/validé et recevoir un rôle attribué par l’administrateur principal/);
+  assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
+  assert.match(auth,/navigate\(\{to:"\\/compte"\}\)/);
+  assert.doesNotMatch(auth,/navigate\(\{to:"\\/espace"\}\)/);
+  assert.match(account,/access\?\.primaryRole !== "customer"/);
   assert.match(serverAuth,/requireRole/);
   assert.match(workspace,/navigate\(\{ to: "\/compte", replace: true \}\)/);
   assert.match(menu,/Acheteur · Actif/);
