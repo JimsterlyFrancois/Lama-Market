@@ -207,7 +207,7 @@ function ProductCard({ product, onAdd }) {
   return (
     <article className="product-card">
       <button type="button" className="product-image-wrap product-image-open" onClick={() => setDetailsOpen(true)} aria-label={`Voir les détails et les photos de ${product.name}`}>
-        {mainImage ? <img className="product-image" src={mainImage} alt={product.name} loading="lazy" /> : <div className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></div>}
+        {mainImage ? <img className="product-image" src={mainImage} alt={product.name} loading="lazy" /> : <span className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></span>}
         {product.badge && <span className="product-badge">{product.badge}</span>}
         {!available && <span className="stock-badge">Épuisé</span>}
         <span className="product-image-view-hint">Voir le produit</span>
