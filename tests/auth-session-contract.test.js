@@ -4,12 +4,14 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("P0: access-token retrieval refreshes Neon Auth session and retries the JWT request once", async () => {
+test("P0: Neon Auth sends cross-origin cookies and reads the JWT from the refreshed session", async () => {
   const client = await read("../src/lib/auth-client.js");
-  assert.match(client, /authClient\.getSession/);
+  assert.match(client, /credentials: "include"/);
+  assert.match(client, /authClient\\.getSession/);
   assert.match(client, /X-Force-Fetch/);
-  assert.match(client, /authClient\.token\(\)/);
-  assert.match(client, /refreshedSession/);
+  assert.match(client, /getSessionJwt/);
+  assert.match(client, /session\\?\\.data\\?\\.session\\?\\.token/);
+  assert.match(client, /authClient\\.token\\(\\)/);
   assert.match(client, /accessTokenRequest/);
   assert.doesNotMatch(client, /localStorage.*token|sessionStorage.*token/i);
 });
