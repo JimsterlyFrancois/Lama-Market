@@ -182,6 +182,16 @@ function AdminPage(){
    <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
    {message&&<div className="form-message admin-notice" role="status">{message}</div>}
    {data&&<>
+    {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel">
+     <span className="section-kicker">MISE EN SERVICE</span>
+     <h2>Préparer l’ouverture de la boutique</h2>
+     <p className="muted-note">Lama Market fonctionne comme un seul magasin. Les commandes ne deviennent disponibles qu’avec un catalogue réel et une tarification de livraison vérifiée.</p>
+     <ol className="store-setup-list">
+      {!data.products.length&&<li><strong>Ajouter les premiers produits.</strong> Saisissez les articles réellement vendus, leur prix en HTG, leur stock réel et leurs photos.</li>}
+      {!deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false)&&<li><strong>Configurer la livraison.</strong> Ajoutez les villes et quartiers desservis avec les frais réellement pratiqués et les délais annoncés.</li>}
+      <li><strong>Paiement.</strong> Le paiement à la livraison est disponible. MonCash et NatCash restent désactivés jusqu’à la configuration des accès marchands et de leurs API officielles.</li>
+     </ol>
+    </section>}
     <section className="commerce-panel admin-cover-panel">
      <div className="admin-cover-heading"><div><h2>Couverture animée de la boutique</h2><p>GIF en lecture accélérée 2× · 5 Mo maximum.</p></div>{coverUrl&&<span className="cover-current-label">Couverture configurée</span>}</div>
      {coverUrl&&<img className="admin-cover-preview" src={coverUrl} alt="Aperçu de la couverture actuelle"/>}
@@ -334,7 +344,7 @@ function AdminPage(){
     </section>
     <section className="commerce-panel"><h2>Commandes récentes</h2>
      {data.orders.map(o=><div className="admin-order-line" key={o.id}><div><strong>{o.order_number}</strong><small>{o.status} · {o.payment_status} · {o.delivery_status}</small></div><strong>{money.format(Number(o.total))}</strong>
-      <select value={o.status} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
+      <select value={o.status} disabled={busy||["completed","cancelled"].includes(o.status)} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
      </div>)}
     </section>
 

@@ -280,3 +280,38 @@ test("P2: verified accounts open settings directly and show their database-assig
   assert.match(commerce,/select staff_role from public\.staff_members/);
   assert.match(commerce,/courier_active/);
 });
+
+
+test("P3: admin order transitions are validated and COD cancellations restore consistent statuses", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const block = commerce.slice(commerce.indexOf("export const adminUpdateOrderStatus"), commerce.indexOf("export const getAdminDeliveries"));
+  assert.match(block, /pending: \["confirmed", "cancelled"\]/);
+  assert.match(block, /completed: \[\]/);
+  assert.match(block, /order\.rows\[0\]\.delivery_status === "delivered"/);
+  assert.match(block, /payment_status in \('cash_due','unpaid'\) then 'unpaid'/);
+  assert.match(block, /delivery_status='returned'/);
+  assert.ok(block.indexOf("createAdminNotification") < block.indexOf("return {ok:true}"));
+});
+
+test("P3: failed and returned courier deliveries notify store administrators", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const block = commerce.slice(commerce.indexOf("export const courierUpdateDelivery"), commerce.indexOf("export const getMyNotifications"));
+  assert.match(block, /data\.status==="failed"\|\|data\.status==="returned"/);
+  assert.match(block, /type:"delivery_attention"/);
+  assert.ok(block.indexOf("createAdminNotification") < block.indexOf("return {ok:true}"));
+});
+
+test("P3: storefront navigation exposes account and basket entry points", async () => {
+  const home = await read("../src/routes/index.jsx");
+  assert.match(home, /href="\/auth">Mon compte/);
+  assert.match(home, /href="\/panier">/);
+  assert.match(home, /product\.category_name/);
+});
+
+test("P3: first-run admin guidance requires real products and real delivery rates", async () => {
+  const admin = await read("../src/routes/admin.jsx");
+  assert.match(admin, /Préparer l’ouverture de la boutique/);
+  assert.match(admin, /prix en HTG, leur stock réel/);
+  assert.match(admin, /frais réellement pratiqués/);
+  assert.match(admin, /MonCash et NatCash restent désactivés/);
+});
