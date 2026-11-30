@@ -324,7 +324,7 @@ test("P3: failed and returned courier deliveries notify store administrators", a
 
 test("P3: storefront navigation exposes account and basket entry points", async () => {
   const home = await read("../src/routes/index.jsx");
-  assert.match(home, /href="\/auth">Mon compte/);
+  assert.match(home, /<AccountMenu compact \/>/);
   assert.match(home, /href="\/panier">/);
   assert.match(home, /product\.category_name/);
 });
