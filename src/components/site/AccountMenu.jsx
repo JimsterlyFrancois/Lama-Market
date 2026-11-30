@@ -11,7 +11,7 @@ const ROLE_LABELS = {
   fulfillment: "Équipe",
 };
 
-export default function AccountMenu() {
+export default function AccountMenu({ compact = false }) {
   const [user, setUser] = useState(null);
   const [destination, setDestination] = useState("/compte");
   const [roleLabel, setRoleLabel] = useState("");
@@ -35,13 +35,13 @@ export default function AccountMenu() {
         try {
           const token = await getAccessToken();
           const [access, profile] = await Promise.all([
-            getMyAccessContext({ data: { token } }),
+            getMyAccessContext({ data: { token } }).catch(() => null),
             getMyProfile({ data: { token } }).catch(() => null),
           ]);
           if (!active) return;
           setAvatarUrl(profile?.profile?.image || current.image || "");
-          setDestination(access.destination || "/compte");
-          const role = access.primaryRole || "customer";
+          setDestination(access?.destination || "/compte");
+          const role = access?.primaryRole || "customer";
           setRoleLabel(role === "customer" ? "Acheteur · Actif" : (ROLE_LABELS[role] || "Équipe"));
         } catch {
           if (active) setRoleLabel("Compte");
@@ -79,11 +79,11 @@ export default function AccountMenu() {
 
   return (
     <div className="relative flex items-center gap-2">
-      {roleLabel && <span className="rounded-full border border-border bg-card px-3 py-2 text-[11px] font-bold text-foreground shadow-sm">{roleLabel}</span>}
+      {!compact && roleLabel && <span className="rounded-full border border-border bg-card px-3 py-2 text-[11px] font-bold text-foreground shadow-sm">{roleLabel}</span>}
       <button type="button" onClick={() => setOpen(value => !value)}
         aria-label={destination === "/admin" ? "Ouvrir l’administration" : "Ouvrir l’espace personnel"} aria-expanded={open}
         aria-haspopup="menu" title={destination === "/admin" ? "Administration Lama Market" : "Espace personnel et professionnel"} className={buttonClass}>
-        {avatarUrl?<img className="account-menu-avatar" src={avatarUrl} alt=""/>:<UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true"/>}
+        {avatarUrl ? <img className="account-menu-avatar" src={avatarUrl} alt="" onError={() => setAvatarUrl("")} /> : <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />}
       </button>
       {open && (
         <div role="menu" aria-label="Menu du compte" onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}
