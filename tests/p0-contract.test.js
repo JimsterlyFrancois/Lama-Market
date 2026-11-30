@@ -41,10 +41,14 @@ test("legacy Base44 and Supabase Auth entry points are absent", async () => {
 test("server-side permissions are derived from verified Neon identity and database roles", async () => {
   const auth = await read("../src/lib/auth.server.js");
   const commerce = await read("../src/lib/commerce.js");
-  assert.match(auth, /jwtVerify\(token, getJwks\(\), \{ issuer \}\)/);
-  assert.match(auth, /select role from public\.user_roles where user_id=\$1 and is_active=true/);
-  assert.match(commerce, /requireRole\(data\.token, \["admin"\]\)/);
-  assert.doesNotMatch(auth, /payload\.role/);
+  assert.ok(auth.includes("jwtVerify(token, getJwks(), {"));
+  assert.ok(auth.includes('algorithms: ["EdDSA"]'));
+  assert.ok(auth.includes("issuer: authOrigin"));
+  assert.ok(auth.includes("audience: authOrigin"));
+  assert.ok(auth.includes("new URL(authBaseUrl).origin"));
+  assert.ok(auth.includes("select role from public.user_roles where user_id=$1 and is_active=true"));
+  assert.ok(commerce.includes('requireRole(data.token, ["admin"])'));
+  assert.ok(!auth.includes("payload.role"));
 });
 
 test("the animated storefront cover is uploadable only by administrators", async () => {

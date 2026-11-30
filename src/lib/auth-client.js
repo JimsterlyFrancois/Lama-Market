@@ -4,47 +4,62 @@ import { BetterAuthReactAdapter } from "@neon/auth/react/adapters";
 const authUrl = import.meta.env.VITE_NEON_AUTH_URL;
 
 export const authClient = authUrl
-  ? createAuthClient(authUrl, { adapter: BetterAuthReactAdapter() })
+  ? createAuthClient(authUrl, {
+      // Lama Market and Neon Auth are on different origins. Send the
+      // HTTP-only Neon session cookie with every auth request.
+      adapter: BetterAuthReactAdapter({
+        fetchOptions: { credentials: "include" },
+      }),
+    })
   : null;
 
 let accessTokenRequest = null;
 
+function getSessionJwt(session) {
+  const token = session?.data?.session?.token || session?.data?.session?.access_token;
+  return typeof token === "string" && token.trim() ? token : null;
+}
+
+async function readFreshSession() {
+  const result = await authClient.getSession({
+    fetchOptions: { headers: { "X-Force-Fetch": "true" } },
+  });
+  if (result.error) {
+    throw new Error(result.error.message || "Impossible de vérifier votre session Neon.");
+  }
+  if (!result.data?.user || !result.data?.session) {
+    throw new Error("Session expirée. Reconnectez-vous.");
+  }
+  return result;
+}
+
 async function requestAccessToken() {
-  // Force Neon Auth to revalidate/refresh its cookie session before asking
-  // the JWT endpoint. The opaque session cookie itself is never used as a JWT.
-  const session = await authClient.getSession({
-    fetchOptions: { headers: { "X-Force-Fetch": "true" } },
-  });
-  if (session.error) {
-    throw new Error(session.error.message || "Impossible de vérifier votre session Neon.");
-  }
-  if (!session.data?.user) {
-    throw new Error("Session expirée. Reconnectez-vous.");
+  // Managed Better Auth includes the signed JWT in the fresh session.
+  // Prefer it; keep token() as a compatibility fallback for SDK versions
+  // that return the JWT through the dedicated endpoint instead.
+  let session = await readFreshSession();
+  let token = getSessionJwt(session);
+  if (token) return token;
+
+  let tokenResult = await authClient.token();
+  if (!tokenResult.error && typeof tokenResult.data?.token === "string" && tokenResult.data.token) {
+    return tokenResult.data.token;
   }
 
-  let result = await authClient.token();
-  if (!result.error && result.data?.token) return result.data.token;
+  // One controlled retry handles sign-in/session refresh races.
+  session = await readFreshSession();
+  token = getSessionJwt(session);
+  if (token) return token;
 
-  // One controlled retry handles a JWT that was not ready immediately after
-  // sign-in or a session refresh that raced with another auth request.
-  const refreshedSession = await authClient.getSession({
-    fetchOptions: { headers: { "X-Force-Fetch": "true" } },
-  });
-  if (refreshedSession.error) {
-    throw new Error(refreshedSession.error.message || "Impossible d'actualiser votre session.");
-  }
-  if (!refreshedSession.data?.user) {
-    throw new Error("Session expirée. Reconnectez-vous.");
+  tokenResult = await authClient.token();
+  if (!tokenResult.error && typeof tokenResult.data?.token === "string" && tokenResult.data.token) {
+    return tokenResult.data.token;
   }
 
-  result = await authClient.token();
-  if (result.error || !result.data?.token) {
-    throw new Error(
-      result.error?.message ||
-      "La session est active, mais le jeton d'accès n'a pas pu être récupéré. Réessayez.",
-    );
-  }
-  return result.data.token;
+  throw new Error(
+    tokenResult.error?.message ||
+    "Votre session Neon est active, mais aucun jeton JWT n'a été fourni. Vérifiez la configuration Neon Auth.",
+  );
 }
 
 export async function getAccessToken() {
@@ -57,7 +72,6 @@ export async function getAccessToken() {
     if (accessTokenRequest === currentRequest) accessTokenRequest = null;
   }
 }
-
 
 // Neon Auth exposes its managed email-OTP endpoints through the Better Auth client.
 const managedClient = authClient;
