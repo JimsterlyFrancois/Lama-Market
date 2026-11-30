@@ -293,3 +293,34 @@ html[data-theme="dark"] .profile-avatar-preview{background:#24382a;border-color:
  .profile-avatar-preview{width:76px;height:76px;flex-basis:76px}
  .profile-avatar-upload{width:100%;justify-content:center}
 }
+
+/* Lama Market: pinned admin/staff navigation and always-visible catalogue controls. */
+@media(min-width:900px){
+ .commerce-page:has(.admin-tabs) .commerce-container{width:calc(100% - 310px);max-width:none;margin:0 28px 0 282px}
+ .commerce-page .admin-tabs{position:fixed;left:18px;top:92px;bottom:20px;width:238px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 12px 35px rgba(20,60,35,.08);z-index:80}
+ .commerce-page .admin-tab-button{text-align:left;border-radius:11px;justify-content:flex-start;min-height:43px}
+}
+.catalog-sticky-controls{position:sticky;top:78px;z-index:900;margin:0 -10px;padding:8px 10px 2px;background:rgba(249,251,247,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(25,80,50,.1)}
+.catalog-sticky-controls .catalog-tools{margin-top:8px}
+.catalog-sticky-controls .category-list{padding:12px 0 13px}
+.product-code-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#f7faf5}
+.product-code-toolbar>div{display:grid;gap:4px}
+.product-code-toolbar strong{font-size:12px;color:var(--green-dark)}
+.product-code-toolbar small,.product-scanner-preview small{font-size:10px;line-height:1.5;color:var(--muted)}
+.product-code-scanner{display:grid;gap:8px}
+.product-scanner-preview{display:grid;gap:7px;max-width:420px}
+.product-scanner-preview video{width:100%;max-height:260px;object-fit:cover;border-radius:12px;background:#111}
+html[data-theme="dark"] .catalog-sticky-controls{background:rgba(16,25,20,.96);border-color:#2b4031}
+html[data-theme="dark"] .product-code-toolbar{background:#19271e;border-color:#344b39}
+@media(max-width:899px){
+ .commerce-page:has(.admin-tabs) .admin-tabs{position:sticky;top:0;z-index:100;display:flex;flex-direction:row;overflow-x:auto;background:var(--surface)}
+ .catalog-sticky-controls{top:70px;margin:0 -4px;padding:8px 4px 2px}
+ .product-code-toolbar{align-items:stretch;flex-direction:column}
+}
+
+@media(min-width:900px){
+ .staff-page:has(.staff-workspace-nav) .commerce-container{width:calc(100% - 310px);max-width:none;margin:0 28px 0 282px}
+ .staff-workspace-nav{position:fixed;left:18px;top:92px;bottom:20px;width:238px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 12px 35px rgba(20,60,35,.08);z-index:80}
+ .staff-workspace-nav a{border-radius:11px!important;text-align:left}
+}
+@media(max-width:899px){.staff-workspace-nav{position:sticky;top:0;z-index:100;background:var(--surface)}}

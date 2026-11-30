@@ -540,8 +540,8 @@ export const saveStorefrontCover = createServerFn({ method: "POST" }).validator(
   const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
   const publicUrl = clean(data.publicUrl, 2000);
   const allowedPrefix = endpoint ? `${endpoint}/product-images/site/covers/` : "";
-  if (!allowedPrefix || !publicUrl.startsWith(allowedPrefix) || !publicUrl.endsWith(".gif")) {
-    fail("L'adresse de la couverture GIF n'est pas valide.");
+  if (!allowedPrefix || !publicUrl.startsWith(allowedPrefix) || !/\.(gif|png|jpe?g|webp)$/i.test(publicUrl)) {
+    fail("L'adresse de la couverture n'est pas valide.");
   }
   const db = await getDb();
   await db.query(

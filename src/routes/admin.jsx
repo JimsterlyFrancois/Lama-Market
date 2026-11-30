@@ -1,4 +1,5 @@
 import { useEffect,useState } from "react";
+import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import {
@@ -41,6 +42,8 @@ function AdminPage(){
  const [history,setHistory]=useState([]),[historyProduct,setHistoryProduct]=useState("");
  const [activeTab,setActiveTab]=useState("overview");
  const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
+ const [productCode,setProductCode]=useState("");
+ const [codeLookupBusy,setCodeLookupBusy]=useState(false);
 
  async function load(){
   try{
@@ -74,6 +77,19 @@ function AdminPage(){
   finally{setBusy(false);event.target.value="";}
  }
 
+ const lookupProductCode=async(rawCode)=>{
+  const code=String(rawCode||"").trim();if(!code){setMessage("Saisissez ou scannez un code.");return;}
+  setProductCode(code);setCodeLookupBusy(true);setMessage("");
+  try{
+   const response=await fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(code)+".json?fields=product_name,brands,categories,quantity,ingredients_text,image_url,code");
+   if(!response.ok)throw new Error("Aucune fiche produit trouvée pour ce code.");
+   const result=await response.json();if(result.status!==1||!result.product)throw new Error("Aucune fiche trouvée. Complétez les champs et recherchez une photo.");
+   const item=result.product,name=item.product_name?.trim();if(!name)throw new Error("La fiche ne contient pas de nom exploitable.");
+   const categoryMatch=categories.find(c=>c.is_active&&String(item.categories||"").toLowerCase().includes(c.name.toLowerCase()));
+   setProduct(current=>({...current,name,description:[item.brands,item.quantity,item.ingredients_text].filter(Boolean).join(" · ").slice(0,1200),sku:code,category:categoryMatch?.slug||current.category,imageUrl:item.image_url||current.imageUrl,imageKey:"",imageAttribution:item.image_url?"Image issue de la fiche Open Food Facts · vérifier la correspondance":""}));
+   setImageSearchResults([]);setMessage("Fiche trouvée dans Open Food Facts. Vérifiez les informations et la photo avant publication.");
+  }catch(error){setMessage(error.message||"Recherche du code impossible.");}finally{setCodeLookupBusy(false);}
+ };
  async function searchImages(){
   const query=product.name.trim();
   if(query.length<2){setMessage("Saisissez d'abord le nom du produit.");return;}
@@ -111,15 +127,15 @@ function AdminPage(){
  }
  async function uploadCover(event){
   const file=event.target.files?.[0];if(!file)return;
-  if(file.type!=="image/gif"){setMessage("Sélectionne un fichier GIF animé.");event.target.value="";return;}
+  if(!["image/gif","image/png","image/jpeg","image/webp"].includes(file.type)){setMessage("Choisissez un PNG, JPG, WebP ou GIF.");event.target.value="";return;}
   setBusy(true);setMessage("");
   try{
    const token=await getAccessToken();
    const signed=await getCoverImageUploadUrl({data:{token,contentType:file.type,size:file.size}});
    const response=await fetch(signed.uploadUrl,{method:"PUT",headers:signed.headers,body:file});
-   if(!response.ok)throw new Error("Le transfert du GIF vers Neon a échoué.");
+   if(!response.ok)throw new Error("Le transfert de la couverture vers Neon a échoué.");
    const saved=await saveStorefrontCover({data:{token,publicUrl:signed.publicUrl}});
-   setCoverUrl(saved.heroCoverUrl);setMessage("La couverture GIF animée est publiée.");
+   setCoverUrl(saved.heroCoverUrl);setMessage("La couverture est publiée.");
   }catch(e){setMessage(e.message||"Import de la couverture impossible.");}
   finally{setBusy(false);event.target.value="";}
  }
@@ -228,9 +244,9 @@ function AdminPage(){
      </ol>
     </section>}
     <section className="commerce-panel admin-cover-panel" data-admin-panel="settings" hidden={activeTab!=="settings"}>
-     <div className="admin-cover-heading"><div><h2>Couverture animée de la boutique</h2><p>GIF en lecture accélérée 2× · 5 Mo maximum.</p></div>{coverUrl&&<span className="cover-current-label">Couverture configurée</span>}</div>
+     <div className="admin-cover-heading"><div><h2>Image de couverture de la boutique</h2><p>PNG, JPG, WebP ou GIF · 5 Mo maximum.</p></div>{coverUrl&&<span className="cover-current-label">Couverture configurée</span>}</div>
      {coverUrl&&<img className="admin-cover-preview" src={coverUrl} alt="Aperçu de la couverture actuelle"/>}
-     <label>Choisir le fichier GIF<input type="file" accept="image/gif,.gif" onChange={uploadCover} disabled={busy}/></label>
+     <label>Choisir l’image de couverture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadCover} disabled={busy}/></label>
     </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
@@ -241,6 +257,8 @@ function AdminPage(){
     <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
      <h2>Créer un produit</h2>
      <form className="account-form" onSubmit={createProduct}>
+      <div className="product-code-toolbar"><div><strong>Identifier le produit</strong><small>Scannez un QR code ou un code-barres. Les informations automatiques dépendent des catalogues disponibles.</small></div><ProductCodeScanner disabled={busy||codeLookupBusy} onCode={lookupProductCode}/></div>
+      <div className="form-two"><label>Code produit / code-barres<input value={productCode} onChange={e=>setProductCode(e.target.value)} placeholder="EAN, UPC ou QR"/></label><button type="button" className="account-submit" disabled={busy||codeLookupBusy||!productCode.trim()} onClick={()=>lookupProductCode(productCode)}>{codeLookupBusy?"Recherche…":"Rechercher ce code"}</button></div>
       <div className="form-two"><label>Nom du produit<input required value={product.name} onChange={e=>{setProduct({...product,name:e.target.value});setImageSearchResults([]);}}/></label>
        <label>Catégorie<select required value={product.category} onChange={e=>setProduct({...product,category:e.target.value})}><option value="">Choisir une catégorie</option>{categories.filter(c=>c.is_active).map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label></div>
       <div className="product-image-search-toolbar">

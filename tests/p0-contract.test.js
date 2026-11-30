@@ -51,16 +51,18 @@ test("server-side permissions are derived from verified Neon identity and databa
   assert.ok(!auth.includes("payload.role"));
 });
 
-test("the animated storefront cover is uploadable only by administrators", async () => {
+test("the storefront cover supports original image formats and is uploadable only by administrators", async () => {
   const storage = await read("../src/lib/storage.server.js");
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
   const home = await read("../src/routes/index.jsx");
-  assert.match(storage, /contentType !== "image\/gif"/);
+  assert.match(storage, /image\/png/);
+  assert.match(storage, /image\/jpeg/);
+  assert.match(storage, /image\/webp/);
   assert.match(commerce, /getCoverImageUploadUrl/);
   assert.match(commerce, /requireRole\(data\.token, \["admin"\]\)/);
   assert.match(commerce, /store_settings/);
-  assert.match(admin, /accept="image\/gif/);
+  assert.match(admin, /accept="image\/png,image\/jpeg,image\/webp,image\/gif/);
   assert.match(home, /getStorefrontSettings/);
 });
 

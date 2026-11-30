@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
+import StaffNav from "../components/staff/StaffNav";
 import {
   getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
   staffUpdateOrderStatus, staffAdjustStock,
@@ -88,6 +89,7 @@ function StaffPage() {
           <p>{roleLabels[role] || "Espace réservé au personnel"} · Les tâches affichées dépendent de vos autorisations.</p>
         </div>
         {notice && <div className="form-message admin-notice" role="status">{notice}</div>}
+        {workspace && <StaffNav access={{level: role}} />}
         {workspace && <>
           <div className="admin-stat-grid">
             <Stat label="Commandes à traiter" value={workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />

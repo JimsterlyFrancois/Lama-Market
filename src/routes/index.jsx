@@ -38,6 +38,7 @@ function HomePage() {
   const [coverUrl, setCoverUrl] = useState("/images/lama-market-cover.webp");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cartNotice, setCartNotice] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("tous");
   const [sort, setSort] = useState("featured");
@@ -135,6 +136,8 @@ function HomePage() {
           <span className="product-count">{products.length} produit{products.length > 1 ? "s" : ""}</span>
         </div>
 
+        {cartNotice && <div className="form-message" role="status" aria-live="polite">{cartNotice}<button type="button" onClick={()=>setCartNotice("")} aria-label="Fermer">×</button></div>}
+        <div className="catalog-sticky-controls">
         <div className="catalog-tools">
           <label className="search-box">
             <Search size={19} />
@@ -158,6 +161,7 @@ function HomePage() {
             </button>
           ))}
         </div>
+        </div>
 
         {loading ? (
           <div className="catalog-message"><span className="loader" /><strong>Chargement du catalogue...</strong></div>
@@ -177,7 +181,7 @@ function HomePage() {
           </div>
         ) : (
           <div className="product-grid">
-            {visibleProducts.map((product) => <ProductCard key={product.id} product={product} onAdd={async () => { try { const session = await authClient?.getSession(); if (!session?.data?.user) { window.location.href = "/auth"; return; } const token = await getAccessToken(); await addCartItem({ data: { token, productId: product.id, quantity: 1 } }); window.location.href = "/panier"; } catch (error) { window.alert(error.message || "Impossible d’ajouter ce produit."); } }} />)}
+            {visibleProducts.map((product) => <ProductCard key={product.id} product={product} onAdd={async () => { try { const session = await authClient?.getSession(); if (!session?.data?.user) { window.location.href = "/auth"; return; } const token = await getAccessToken(); await addCartItem({ data: { token, productId: product.id, quantity: 1 } }); setCartNotice(product.name+" ajouté au panier. Vous pouvez continuer vos achats."); } catch (error) { window.alert(error.message || "Impossible d’ajouter ce produit."); } }} />)}
           </div>
         )}
       </section>
