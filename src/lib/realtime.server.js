@@ -34,12 +34,12 @@ export function sealLiveSyncQuery(userId = null) {
      UNION ALL
      SELECT 'categories', c.slug, md5(to_jsonb(c)::text)
        FROM public.categories c
-       WHERE c.is_active = true
+       WHERE c.is_active = true OR ($1::uuid IS NOT NULL AND (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=$1 AND ur.role='admin' AND ur.is_active=true) OR EXISTS (SELECT 1 FROM public.staff_members sm WHERE sm.user_id=$1 AND sm.is_active=true)))
      UNION ALL
      SELECT 'product_images', pi.id::text, md5(to_jsonb(pi)::text)
        FROM public.product_images pi
        JOIN public.products p ON p.id=pi.product_id
-       WHERE p.is_active=true AND p.deleted_at IS NULL
+       WHERE p.deleted_at IS NULL AND (p.is_active=true OR ($1::uuid IS NOT NULL AND (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=$1 AND ur.role='admin' AND ur.is_active=true) OR EXISTS (SELECT 1 FROM public.staff_members sm WHERE sm.user_id=$1 AND sm.is_active=true))))
      UNION ALL
      SELECT 'storefront_cover', s.key, md5(s.value::text || s.updated_at::text)
        FROM public.store_settings s
@@ -136,7 +136,11 @@ export function sealLiveSyncQuery(userId = null) {
      UNION ALL
      SELECT 'staff_membership', sm.user_id::text, md5(to_jsonb(sm)::text)
        FROM public.staff_members sm
-       WHERE $1::uuid IS NOT NULL AND sm.user_id=$1
+       WHERE $1::uuid IS NOT NULL AND (sm.user_id=$1 OR EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=$1 AND ur.role='admin' AND ur.is_active=true))
+     UNION ALL
+     SELECT 'courier_profiles', cp.user_id::text, md5(to_jsonb(cp)::text)
+       FROM public.courier_profiles cp
+       WHERE $1::uuid IS NOT NULL AND (EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=$1 AND ur.role='admin' AND ur.is_active=true) OR EXISTS (SELECT 1 FROM public.staff_members sm WHERE sm.user_id=$1 AND sm.is_active=true))
      UNION ALL
      SELECT 'user_role', ur.role, md5(to_jsonb(ur)::text)
        FROM public.user_roles ur
@@ -154,7 +158,8 @@ export function sealLiveSyncQuery(userId = null) {
        WHERE z.is_active=true OR ($1::uuid IS NOT NULL AND (
          EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id=$1 AND ur.role='admin' AND ur.is_active=true)
          OR EXISTS (SELECT 1 FROM public.staff_members sm WHERE sm.user_id=$1 AND sm.is_active=true)
-       ))`,
+       ))
+     ORDER BY entity, entity_id`,
     [userId],
   );
   return getRealtime().seal({ query });
