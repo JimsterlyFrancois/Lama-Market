@@ -1,5 +1,6 @@
 import { useEffect,useState } from "react";
 import ProductCodeScanner from "../components/staff/ProductCodeScanner";
+import ProductImageViewer from "../components/site/ProductImageViewer";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
@@ -44,6 +45,7 @@ function AdminPage(){
  const [activeTab,setActiveTab]=useState("overview");
  const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
  const [productCode,setProductCode]=useState("");
+ const [previewProduct,setPreviewProduct]=useState(null);
  const [codeLookupBusy,setCodeLookupBusy]=useState(false);
 
  async function load(){
@@ -338,7 +340,7 @@ function AdminPage(){
      {data.products.map(p=><article className="admin-product-card" key={p.id}>
       <div className="admin-product-line">{p.image_url?<img src={p.image_url} alt={p.name}/>:<div className="cart-placeholder">LM</div>}<div className="admin-product-info"><strong>{p.name}</strong><small>{p.category} · {money.format(Number(p.price))}{p.old_price? " · Prix normal "+money.format(Number(p.old_price)):""} · Stock : {p.stock} · {p.sku||"Sans SKU"}</small><small>{p.is_active?"Publié":"Masqué"} · {p.images?.length||0} image(s)</small></div><button className="text-button" onClick={()=>editProduct(p)}>Modifier</button><button className="text-button" onClick={()=>act(adminUpdateProduct,{productId:p.id,name:p.name,price:Number(p.price),category:p.category,description:p.description,imageUrl:p.image_url,isActive:!p.is_active,oldPrice:p.old_price,discountEndsAt:p.discount_ends_at,lowStockThreshold:p.low_stock_threshold})}>{p.is_active?"Masquer":"Publier"}</button><button className="text-button" onClick={()=>showStockHistory(p)}>Historique du stock</button><button className="text-button" onClick={()=>{if(window.confirm("Archiver ce produit ?"))act(adminArchiveProduct,{productId:p.id},"Produit archivé.");}}>Archiver</button></div>
       <div className="admin-product-gallery">
-       {(p.images||[]).map(image=><div className="admin-gallery-item" key={image.id}>{image.url&&<img src={image.url} alt={image.alt_text||p.name}/>}<span>{image.is_primary?"Principale":"Secondaire"}</span>{!image.is_primary&&<button className="text-button" onClick={()=>act(adminSetPrimaryProductImage,{imageId:image.id},"Image principale mise à jour.")}>Définir principale</button>}<button className="text-button" onClick={()=>act(adminDeleteProductImage,{imageId:image.id},"Image supprimée.")}>Supprimer</button></div>)}
+       {(p.images||[]).map(image=><div className="admin-gallery-item" key={image.id}>{image.url&&<button type="button" className="admin-gallery-image-button" onClick={()=>setPreviewProduct(p)} aria-label={`Agrandir les photos de ${p.name}`}><img src={image.url} alt={image.alt_text||p.name} loading="lazy"/></button>}<span>{image.is_primary?"Principale":"Secondaire"}</span>{!image.is_primary&&<button className="text-button" onClick={()=>act(adminSetPrimaryProductImage,{imageId:image.id},"Image principale mise à jour.")}>Définir principale</button>}<button className="text-button" onClick={()=>act(adminDeleteProductImage,{imageId:image.id},"Image supprimée.")}>Supprimer</button></div>)}
        <label>Ajouter une image<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||(p.images?.length||0)>=8} onChange={e=>uploadGalleryImage(e,p.id)}/></label>
       </div>
      </article>)}
@@ -458,6 +460,7 @@ function AdminPage(){
     </section>
    </>}
   </div>
+  <ProductImageViewer product={previewProduct} open={Boolean(previewProduct)} onOpenChange={(open)=>{if(!open)setPreviewProduct(null);}} />
  </main>;
 }
 function Stat({label,value}){return <div className="admin-stat"><small>{label}</small><strong>{value}</strong></div>}
