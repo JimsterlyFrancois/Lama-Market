@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Image as ImageIcon, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Image as ImageIcon, ImageOff, X } from "lucide-react";
 
 const money = new Intl.NumberFormat("fr-HT", {
   style: "currency",
@@ -26,13 +26,18 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
   }, [product]);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [failedImageUrls, setFailedImageUrls] = useState(() => new Set());
+  const markImageFailed = (url) => setFailedImageUrls((current) => new Set(current).add(url));
 
   const changeImage = (direction) => {
     if (images.length < 2) return;
     setActiveIndex((current) => (current + direction + images.length) % images.length);
   };
 
-  useEffect(() => setActiveIndex(0), [product?.id, open]);
+  useEffect(() => {
+    setActiveIndex(0);
+    setFailedImageUrls(new Set());
+  }, [product?.id, open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -82,12 +87,16 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
         <div className="product-detail-layout">
           <div className="product-detail-media">
             <div className="product-detail-main-image">
-              {activeImage ? (
-                <img src={activeImage.url} alt={activeImage.altText || product.name} />
+              {activeImage && !failedImageUrls.has(activeImage.url) ? (
+                <img
+                  src={activeImage.url}
+                  alt={activeImage.altText || product.name}
+                  onError={() => markImageFailed(activeImage.url)}
+                />
               ) : (
-                <div className="product-detail-no-image">
-                  <ImageIcon size={34} />
-                  <span>Image non disponible</span>
+                <div className="product-detail-no-image product-detail-image-unavailable" role="status">
+                  {activeImage ? <ImageOff size={34} aria-hidden="true" /> : <ImageIcon size={34} aria-hidden="true" />}
+                  <span>{activeImage ? "Aperçu indisponible. Vérifiez votre connexion." : "Image non disponible"}</span>
                 </div>
               )}
               {images.length > 1 && (
@@ -126,10 +135,15 @@ export default function ProductDetailDialog({ product, open, onOpenChange }) {
                     aria-label={"Afficher la photo " + (index + 1)}
                     aria-pressed={index === activeIndex}
                   >
-                    <img
-                      src={image.url}
-                      alt={image.altText || ("Photo " + (index + 1) + " de " + product.name)}
-                    />
+                    {failedImageUrls.has(image.url) ? (
+                      <ImageOff size={18} aria-hidden="true" />
+                    ) : (
+                      <img
+                        src={image.url}
+                        alt={image.altText || ("Photo " + (index + 1) + " de " + product.name)}
+                        onError={() => markImageFailed(image.url)}
+                      />
+                    )}
                   </button>
                 ))}
               </div>
