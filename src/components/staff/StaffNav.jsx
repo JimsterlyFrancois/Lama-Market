@@ -10,7 +10,7 @@ const TABS = [
 export default function StaffNav({ access }) {
   const isAdmin = access.level !== "vendeur";
   return (
-    <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-border pb-3">
+    <nav className="staff-workspace-nav mt-5 flex gap-1 overflow-x-auto border-b border-border pb-3">
       {TABS.filter((t) => !t.admin || isAdmin).map((t) => (
         <Link
           key={t.to}
