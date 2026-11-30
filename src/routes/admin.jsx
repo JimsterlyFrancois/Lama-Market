@@ -11,10 +11,17 @@ import {
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
  adminReleaseExpiredReservations,adminListPayments,adminCreateRefund,adminUpdateRefund,
  getRefundProofUploadUrl,getRefundProofDownloadUrl,adminListNotifications,adminReconcilePendingPayments,
+ searchProductImages,adminImportProductImage,
 } from "../lib/commerce";
 export const Route=createFileRoute("/admin")({component:AdminPage});
 const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
-const emptyProduct={name:"",category:"",price:"",oldPrice:"",discountEndsAt:"",stock:"",lowStockThreshold:"5",description:"",imageUrl:"",imageKey:"",sku:"",isActive:true};
+const emptyProduct={name:"",category:"",price:"",oldPrice:"",discountEndsAt:"",stock:"",lowStockThreshold:"5",description:"",imageUrl:"",imageKey:"",imageAttribution:"",sku:"",isActive:true};
+const ADMIN_TABS=[
+ {id:"overview",label:"Vue d'ensemble"},{id:"products",label:"Produits"},{id:"orders",label:"Commandes"},
+ {id:"delivery",label:"Livraisons"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
+ {id:"payments",label:"Paiements"},{id:"promotions",label:"Promotions"},{id:"inventory",label:"Inventaire"},
+ {id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
+];
 const emptyZone={name:"",department:"",city:"Cap-Haïtien",area:"",fee:"",freeFrom:"",minDays:"1",maxDays:"3",isActive:true};
 const emptyCourier={email:"",displayName:"",phone:"",employmentType:"mandated"};
 const emptyStaff={email:"",displayName:"",phone:"",staffRole:"fulfillment"};
@@ -32,6 +39,8 @@ function AdminPage(){
  const [category,setCategory]=useState(emptyCategory),[editingCategory,setEditingCategory]=useState("");
  const [coupon,setCoupon]=useState(emptyCoupon),[editingCoupon,setEditingCoupon]=useState("");
  const [history,setHistory]=useState([]),[historyProduct,setHistoryProduct]=useState("");
+ const [activeTab,setActiveTab]=useState("overview");
+ const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
 
  async function load(){
   try{
@@ -59,10 +68,33 @@ function AdminPage(){
    const signed=await getProductImageUploadUrl({data:{token,contentType:file.type,size:file.size}});
    const response=await fetch(signed.uploadUrl,{method:"PUT",headers:signed.headers,body:file});
    if(!response.ok)throw new Error("L'envoi de l'image a échoué.");
-   setProduct(p=>({...p,imageUrl:signed.publicUrl,imageKey:signed.key}));
+   setProduct(p=>({...p,imageUrl:signed.publicUrl,imageKey:signed.key,imageAttribution:""}));setImageSearchResults([]);
    setMessage("Image principale envoyée. Elle sera associée au produit à sa création.");
   }catch(e){setMessage(e.message||"Envoi impossible.");}
   finally{setBusy(false);event.target.value="";}
+ }
+
+ async function searchImages(){
+  const query=product.name.trim();
+  if(query.length<2){setMessage("Saisissez d'abord le nom du produit.");return;}
+  setImageSearchBusy(true);setMessage("");setImageSearchResults([]);
+  try{
+   const token=await getAccessToken();
+   const result=await searchProductImages({data:{token,query}});
+   setImageSearchResults(result.results||[]);
+   if(!result.results?.length)setMessage("Aucune image adaptée trouvée. Essayez un nom plus précis ou importez votre propre photo.");
+  }catch(error){setMessage(error.message||"Recherche d'images impossible.");}
+  finally{setImageSearchBusy(false);}
+ }
+ async function selectSearchImage(image){
+  setSelectedImageId(image.id);setBusy(true);setMessage("");
+  try{
+   const token=await getAccessToken();
+   const imported=await adminImportProductImage({data:{token,imageId:image.id}});
+   setProduct(current=>({...current,imageUrl:imported.publicUrl,imageKey:imported.key,imageAttribution:imported.attribution||""}));
+   setMessage("Photo importée dans le stockage Lama Market. Vérifiez qu'elle correspond bien à la marque et à la variante du produit.");
+  }catch(error){setMessage(error.message||"Impossible d'importer cette image.");}
+  finally{setBusy(false);setSelectedImageId("");}
  }
  async function uploadGalleryImage(event,productId){
   const file=event.target.files?.[0];if(!file)return;
@@ -93,7 +125,7 @@ function AdminPage(){
  }
  async function createProduct(e){
   e.preventDefault();
-  const ok=await act(adminCreateProduct,{...product,price:Number(product.price),oldPrice:product.oldPrice===""?null:Number(product.oldPrice),stock:Number(product.stock),lowStockThreshold:Number(product.lowStockThreshold),imageKey:product.imageKey},"Produit créé.");
+  const ok=await act(adminCreateProduct,{...product,price:Number(product.price),oldPrice:product.oldPrice===""?null:Number(product.oldPrice),stock:Number(product.stock),lowStockThreshold:Number(product.lowStockThreshold),imageKey:product.imageKey,imageAttribution:product.imageAttribution},"Produit créé.");
   if(ok)setProduct({...emptyProduct,category:categories.find(c=>c.is_active)?.slug||""});
  }
  async function editProduct(p){
@@ -181,8 +213,11 @@ function AdminPage(){
   <div className="commerce-container">
    <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
    {message&&<div className="form-message admin-notice" role="status">{message}</div>}
+   {data&&<nav className="admin-tabs" aria-label="Navigation du tableau de bord">
+    {ADMIN_TABS.map(tab=><button key={tab.id} type="button" className={activeTab===tab.id?"admin-tab-button active":"admin-tab-button"} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}>{tab.label}</button>)}
+   </nav>}
    {data&&<>
-    {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel">
+    {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <span className="section-kicker">MISE EN SERVICE</span>
      <h2>Préparer l’ouverture de la boutique</h2>
      <p className="muted-note">Lama Market fonctionne comme un seul magasin. Les commandes ne deviennent disponibles qu’avec un catalogue réel et une tarification de livraison vérifiée.</p>
@@ -192,22 +227,36 @@ function AdminPage(){
       <li><strong>Paiement.</strong> Le paiement à la livraison est disponible. MonCash et NatCash restent désactivés jusqu’à la configuration des accès marchands et de leurs API officielles.</li>
      </ol>
     </section>}
-    <section className="commerce-panel admin-cover-panel">
+    <section className="commerce-panel admin-cover-panel" data-admin-panel="settings" hidden={activeTab!=="settings"}>
      <div className="admin-cover-heading"><div><h2>Couverture animée de la boutique</h2><p>GIF en lecture accélérée 2× · 5 Mo maximum.</p></div>{coverUrl&&<span className="cover-current-label">Couverture configurée</span>}</div>
      {coverUrl&&<img className="admin-cover-preview" src={coverUrl} alt="Aperçu de la couverture actuelle"/>}
      <label>Choisir le fichier GIF<input type="file" accept="image/gif,.gif" onChange={uploadCover} disabled={busy}/></label>
     </section>
-    <div className="admin-stat-grid">
+    <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
      <Stat label="Recettes encaissées" value={money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.lowStock.length}/>
      <Stat label="Clients" value={customers.length}/><Stat label="Livreurs actifs" value={data.couriers.filter(c=>c.is_active).length}/>
     </div>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
      <h2>Créer un produit</h2>
      <form className="account-form" onSubmit={createProduct}>
-      <div className="form-two"><label>Nom<input required value={product.name} onChange={e=>setProduct({...product,name:e.target.value})}/></label>
+      <div className="form-two"><label>Nom du produit<input required value={product.name} onChange={e=>{setProduct({...product,name:e.target.value});setImageSearchResults([]);}}/></label>
        <label>Catégorie<select required value={product.category} onChange={e=>setProduct({...product,category:e.target.value})}><option value="">Choisir une catégorie</option>{categories.filter(c=>c.is_active).map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label></div>
+      <div className="product-image-search-toolbar">
+       <div><strong>Vous n'avez pas de photo du produit ?</strong><small>Recherchez une image correspondant au nom. Les résultats proposés sont filtrés pour l'usage commercial et la modification.</small></div>
+       <button type="button" className="account-submit" disabled={imageSearchBusy||busy||product.name.trim().length<2} onClick={searchImages}>{imageSearchBusy?"Recherche…":"Rechercher une image"}</button>
+      </div>
+      {imageSearchResults.length>0&&<div className="product-image-results" aria-label="Images trouvées">
+       {imageSearchResults.map(image=><article className="product-image-result" key={image.id}>
+        <img src={image.thumbnail} alt={image.title} loading="lazy"/>
+        <div className="product-image-result-info"><strong>{image.title}</strong><small>{image.creator} · {image.license.toUpperCase()} {image.licenseVersion}</small>
+         {image.sourceUrl&&<a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Voir la source originale</a>}
+        </div>
+        <button type="button" className="account-submit" disabled={busy} onClick={()=>selectSearchImage(image)}>{selectedImageId===image.id?"Importation…":"Sélectionner"}</button>
+       </article>)}
+      </div>}
+      <p className="muted-note">Les photos trouvées peuvent être illustratives. Vérifiez la marque, le modèle, la couleur et la variante avant de publier le produit.</p>
       <div className="form-two"><label>Prix promotionnel / actuel (HTG)<input type="number" min="0" step="0.01" required value={product.price} onChange={e=>setProduct({...product,price:e.target.value})}/></label>
        <label>Prix normal (HTG, facultatif)<input type="number" min="0" step="0.01" value={product.oldPrice} onChange={e=>setProduct({...product,oldPrice:e.target.value})}/></label></div>
       <div className="form-two"><label>Fin de promotion<input type="datetime-local" value={product.discountEndsAt} onChange={e=>setProduct({...product,discountEndsAt:e.target.value})}/></label>
@@ -216,14 +265,15 @@ function AdminPage(){
        <label>Seuil d'alerte<input type="number" min="0" value={product.lowStockThreshold} onChange={e=>setProduct({...product,lowStockThreshold:e.target.value})}/></label></div>
       <label>Description<textarea value={product.description} onChange={e=>setProduct({...product,description:e.target.value})}/></label>
       <label>Image principale (JPG, PNG, WebP · 5 Mo max)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage} disabled={busy}/></label>
-      {product.imageUrl&&<img src={product.imageUrl} alt="Aperçu du produit" className="admin-image-preview"/>}
-      <label>Ou URL d'image externe<input value={product.imageUrl} onChange={e=>setProduct({...product,imageUrl:e.target.value,imageKey:""})}/></label>
+      {product.imageUrl&&<img src={product.imageUrl} alt="Aperçu de la photo du produit" className="admin-image-preview"/>}
+      {product.imageAttribution&&<small className="product-image-credit">{product.imageAttribution}</small>}
+      <label>Ou URL d'image externe<input value={product.imageUrl} onChange={e=>setProduct({...product,imageUrl:e.target.value,imageKey:"",imageAttribution:""})}/></label>
       <label className="check-label"><input type="checkbox" checked={product.isActive} onChange={e=>setProduct({...product,isActive:e.target.checked})}/> Publier immédiatement</label>
       <button className="account-submit" disabled={busy||!categories.some(c=>c.slug===product.category&&c.is_active)}>Enregistrer le produit</button>
      </form>
     </section>
 
-    <div className="admin-grid">
+    <div className="admin-grid" data-admin-panel="delivery" hidden={activeTab!=="delivery"}>
      <section className="commerce-panel"><h2>Zones et frais de livraison</h2>
       <form className="account-form" onSubmit={saveZone}>
        <div className="form-two"><label>Nom de la zone<input required value={zone.name} onChange={e=>setZone({...zone,name:e.target.value})}/></label><label>Département<input value={zone.department} onChange={e=>setZone({...zone,department:e.target.value})}/></label></div>
@@ -251,7 +301,7 @@ function AdminPage(){
      </section>
     </div>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
      <div className="staff-section-heading"><div><span className="section-kicker">TAXONOMIE</span><h2>Catégories du catalogue</h2></div><span className="staff-count">{categories.length}</span></div>
      <form className="account-form" onSubmit={saveCategory}>
       <div className="form-two"><label>Nom de la catégorie<input required value={category.name} onChange={e=>setCategory({...category,name:e.target.value})}/></label><label>Identifiant / slug<input value={category.slug} onChange={e=>setCategory({...category,slug:e.target.value})} placeholder="Créé automatiquement si vide"/></label></div>
@@ -263,7 +313,7 @@ function AdminPage(){
      {categories.map(c=><div className="table-line" key={c.slug}><span><strong>{c.name}</strong><small> · {c.slug} · {c.product_count} produit(s) · {c.is_active?"Active":"Masquée"}</small></span><button className="text-button" onClick={()=>{setEditingCategory(c.slug);setCategory({name:c.name,slug:c.slug,description:c.description||"",imageUrl:c.image_url||"",sortOrder:String(c.sort_order),isActive:c.is_active});}}>Modifier</button><button className="text-button" disabled={busy||Number(c.product_count)>0&&c.is_active} onClick={()=>act(adminArchiveCategory,{slug:c.slug},"Catégorie masquée.")}>Masquer</button></div>)}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
      <h2>Catalogue et galeries produits</h2>
      {data.products.map(p=><article className="admin-product-card" key={p.id}>
       <div className="admin-product-line">{p.image_url?<img src={p.image_url} alt={p.name}/>:<div className="cart-placeholder">LM</div>}<div className="admin-product-info"><strong>{p.name}</strong><small>{p.category} · {money.format(Number(p.price))}{p.old_price? " · Prix normal "+money.format(Number(p.old_price)):""} · Stock : {p.stock} · {p.sku||"Sans SKU"}</small><small>{p.is_active?"Publié":"Masqué"} · {p.images?.length||0} image(s)</small></div><button className="text-button" onClick={()=>editProduct(p)}>Modifier</button><button className="text-button" onClick={()=>act(adminUpdateProduct,{productId:p.id,name:p.name,price:Number(p.price),category:p.category,description:p.description,imageUrl:p.image_url,isActive:!p.is_active,oldPrice:p.old_price,discountEndsAt:p.discount_ends_at,lowStockThreshold:p.low_stock_threshold})}>{p.is_active?"Masquer":"Publier"}</button><button className="text-button" onClick={()=>showStockHistory(p)}>Historique du stock</button><button className="text-button" onClick={()=>{if(window.confirm("Archiver ce produit ?"))act(adminArchiveProduct,{productId:p.id},"Produit archivé.");}}>Archiver</button></div>
@@ -275,9 +325,9 @@ function AdminPage(){
      {!data.products.length&&<p className="muted-note">Aucun produit enregistré.</p>}
     </section>
 
-    {historyProduct&&<section className="commerce-panel"><div className="staff-section-heading"><h2>Historique des mouvements de stock</h2><button className="text-button" onClick={()=>{setHistoryProduct("");setHistory([]);}}>Fermer</button></div>{history.map(item=><div className="table-line" key={item.id}><span>{new Date(item.created_at).toLocaleString("fr-FR")} · {item.movement_type}<small>{item.note||""} · {item.actor_name||"Système"}</small></span><strong>{Number(item.quantity_delta)>0?"+":""}{item.quantity_delta}</strong></div>)}{!history.length&&<p className="muted-note">Aucun mouvement enregistré.</p>}</section>}
+    {historyProduct&&<section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}><div className="staff-section-heading"><h2>Historique des mouvements de stock</h2><button className="text-button" onClick={()=>{setHistoryProduct("");setHistory([]);}}>Fermer</button></div>{history.map(item=><div className="table-line" key={item.id}><span>{new Date(item.created_at).toLocaleString("fr-FR")} · {item.movement_type}<small>{item.note||""} · {item.actor_name||"Système"}</small></span><strong>{Number(item.quantity_delta)>0?"+":""}{item.quantity_delta}</strong></div>)}{!history.length&&<p className="muted-note">Aucun mouvement enregistré.</p>}</section>}
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="promotions" hidden={activeTab!=="promotions"}>
      <h2>Codes promotionnels et coupons</h2>
      <form className="account-form" onSubmit={saveCoupon}>
       <div className="form-two"><label>Code<input required value={coupon.code} onChange={e=>setCoupon({...coupon,code:e.target.value.toUpperCase()})}/></label><label>Type de remise<select value={coupon.discountType} onChange={e=>setCoupon({...coupon,discountType:e.target.value})}><option value="percent">Pourcentage</option><option value="fixed">Montant fixe (HTG)</option></select></label></div>
@@ -290,7 +340,7 @@ function AdminPage(){
      {coupons.map(c=><div className="table-line" key={c.id}><span><strong>{c.code}</strong><small> · {c.discount_type==="percent"?c.discount_value+" %":money.format(Number(c.discount_value))} · {c.redeemed} utilisation(s) · {c.is_active?"Actif":"Archivé"}</small></span><button className="text-button" onClick={()=>{setEditingCoupon(c.id);setCoupon({code:c.code,discountType:c.discount_type,discountValue:String(c.discount_value),minimumOrder:String(c.minimum_order),maxUses:c.max_uses==null?"":String(c.max_uses),startsAt:c.starts_at?new Date(c.starts_at).toISOString().slice(0,16):"",endsAt:c.ends_at?new Date(c.ends_at).toISOString().slice(0,16):"",isActive:c.is_active});}}>Modifier</button><button className="text-button" disabled={!c.is_active||busy} onClick={()=>act(adminArchiveCoupon,{couponId:c.id},"Coupon archivé.")}>Archiver</button></div>)}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="team" hidden={activeTab!=="team"}>
      <h2>Gestion des employés et responsabilités</h2>
      <p className="muted-note">La personne doit d'abord créer son compte Lama Market avec son adresse e-mail.</p>
      <form className="account-form" onSubmit={createStaff}>
@@ -316,20 +366,20 @@ function AdminPage(){
      {!staff.length&&<p className="muted-note">Aucun employé autorisé pour le moment.</p>}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="customers" hidden={activeTab!=="customers"}>
      <h2>Clients</h2>
      <div className="table-line"><strong>{customers.length} compte(s) client</strong></div>
      {customers.map(person=><div className="table-line" key={person.id}><span><strong>{person.preferred_name||person.name||person.email}</strong><small>{person.email} · {person.phone||"Téléphone non renseigné"} · {person.order_count} commande(s) · Dernier achat : {person.last_order_at?new Date(person.last_order_at).toLocaleDateString("fr-FR"):"Aucun"}</small></span><strong>{money.format(Number(person.total_paid))}</strong></div>)}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="inventory" hidden={activeTab!=="inventory"}>
      <h2>Alertes et mouvements d'inventaire</h2>
      <button className="text-button" disabled={busy} onClick={releaseExpired}>Libérer les réservations expirées</button>
      {data.lowStock.map(p=><div className="table-line" key={p.id}><span>{p.name}</span><strong>{p.stock} / seuil {p.low_stock_threshold}</strong><button className="text-button" onClick={()=>{const value=window.prompt("Variation de stock (8 pour ajouter, -2 pour retirer)");if(value!==null&&value.trim())act(adminAdjustStock,{productId:p.id,delta:Number(value),note:"Ajustement depuis le tableau de bord"});}}>Ajuster le stock</button></div>)}
      {!data.lowStock.length&&<p className="muted-note">Aucune alerte de stock.</p>}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="payments" hidden={activeTab!=="payments"}>
      <div className="staff-section-heading"><div><span className="section-kicker">ENCAISSEMENTS</span><h2>Historique des paiements et remboursements</h2></div><span className="staff-count">{payments.length}</span></div>
      <p className="muted-note">Le remboursement est enregistré après son exécution effective hors boutique. La référence de transaction et le justificatif sont obligatoires pour le clôturer.</p>
      <button type="button" className="text-button" disabled={busy} onClick={reconcilePayments}>Vérifier les paiements mobiles en attente</button>
@@ -337,18 +387,18 @@ function AdminPage(){
      {payments.map(payment=><PaymentAdminRow key={payment.id} payment={payment} busy={busy} onRequest={requestRefund} onUpdate={updateRefund} onUpload={uploadRefundProof} onViewProof={viewRefundProof}/>)}
      {!payments.length&&<p className="muted-note">Aucun paiement enregistré.</p>}
     </section>
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="notifications" hidden={activeTab!=="notifications"}>
      <div className="staff-section-heading"><div><span className="section-kicker">CENTRE DE NOTIFICATIONS</span><h2>Alertes administratives</h2></div><span className="staff-count">{adminNotifications.length}</span></div>
      {adminNotifications.map(item=><div className="notification-row" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString("fr-FR")} · E-mail : {item.email_status||"non envoyé"}{item.email_error?" · "+item.email_error:""}</small></div>)}
      {!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
     </section>
-    <section className="commerce-panel"><h2>Commandes récentes</h2>
+    <section className="commerce-panel" data-admin-panel="orders" hidden={activeTab!=="orders"}><h2>Commandes récentes</h2>
      {data.orders.map(o=><div className="admin-order-line" key={o.id}><div><strong>{o.order_number}</strong><small>{o.status} · {o.payment_status} · {o.delivery_status}</small></div><strong>{money.format(Number(o.total))}</strong>
       <select value={o.status} disabled={busy||["completed","cancelled"].includes(o.status)} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
      </div>)}
     </section>
 
-    <section className="commerce-panel"><h2>Affecter les livraisons</h2>
+    <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Affecter les livraisons</h2>
      {deliveries.filter(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status)).map(d=><div className="admin-order-line delivery-admin-line" key={d.id}>
       <div><strong>{d.order_number} · {d.address_snapshot?.recipientName}</strong><small>{d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}</small><small>{d.address_snapshot?.area} · {d.address_snapshot?.city} · {d.failure_reason||""}</small></div>
       <select defaultValue="" onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
@@ -356,11 +406,11 @@ function AdminPage(){
      {!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
     </section>
 
-    <section className="commerce-panel"><h2>Suivi des livraisons</h2>
+    <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Suivi des livraisons</h2>
      {deliveries.map(d=><div className="table-line" key={d.id}><span><strong>{d.order_number}</strong><small>{d.address_snapshot?.recipientName} · {d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}, {d.address_snapshot?.city} · {d.status}</small></span><span>{d.courier_name||"Non attribuée"}</span>{d.proof_url&&<span>Preuve ajoutée</span>}</div>)}
     </section>
 
-    <section className="commerce-panel">
+    <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>
      <div className="staff-section-heading"><div><span className="section-kicker">ANALYSE COMMERCIALE</span><h2>Rapports et suivi commercial · 90 jours</h2></div></div>
      <div className="admin-stat-grid">
       <Stat label="Commandes réglées" value={reports?.summary?.paid_orders??0}/>

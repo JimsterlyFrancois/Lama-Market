@@ -44,6 +44,63 @@ export async function createProductUpload({ contentType, size }) {
   };
 }
 
+/** Authenticated account photo upload; the caller is restricted to its own user ID. */
+export async function createProfilePhotoUpload({ userId, contentType, size }) {
+  const extension = allowed.get(contentType);
+  if (!extension) throw new Error("Photo acceptée : JPG, PNG ou WebP.");
+  if (!Number.isFinite(size) || size < 1 || size > 5 * 1024 * 1024) throw new Error("La photo doit peser 5 Mo maximum.");
+  if (!/^[0-9a-f-]{36}$/i.test(String(userId || ""))) throw new Error("Compte invalide.");
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
+  const region = process.env.AWS_REGION || "us-east-2";
+  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
+  const key = "profiles/" + userId + "/avatar-" + crypto.randomUUID() + "." + extension;
+  const client = new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } });
+  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" });
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
+  return { key, uploadUrl, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, headers: { "Content-Type": contentType } };
+}
+
+/** Import an openly licensed Openverse thumbnail into Lama Market's own public image bucket. */
+export async function importOpenverseProductImage({ imageId }) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(imageId || ""))) throw new Error("Image sélectionnée invalide.");
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
+  const region = process.env.AWS_REGION || "us-east-2";
+  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
+  const detailResponse = await fetch("https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/", {
+    headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000),
+  });
+  if (!detailResponse.ok) throw new Error("Impossible de vérifier la licence de cette image.");
+  const detail = await detailResponse.json();
+  const license = String(detail.license || "").toLowerCase();
+  const permittedLicenses = new Set(["cc0", "pdm", "by", "by-sa", "cc-by", "cc-by-sa"]);
+  if (!permittedLicenses.has(license)) throw new Error("Cette image n'a pas une licence suffisamment claire pour un usage commercial. Choisissez une autre photo.");
+  if (detail.mature) throw new Error("Cette image ne peut pas être utilisée dans le catalogue.");
+  const thumbnailUrl = "https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/thumb/?full_size=false&compressed=true";
+  const imageResponse = await fetch(thumbnailUrl, {
+    headers: { Accept: "image/jpeg,image/png,image/webp" }, signal: AbortSignal.timeout(15000),
+  });
+  if (!imageResponse.ok) throw new Error("Impossible de récupérer cette image.");
+  const contentType = String(imageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const extension = allowed.get(contentType);
+  if (!extension) throw new Error("Le format retourné par la source n'est pas accepté.");
+  const declaredSize = Number(imageResponse.headers.get("content-length") || 0);
+  if (declaredSize > 5 * 1024 * 1024) throw new Error("L'image dépasse la limite de 5 Mo.");
+  const bytes = Buffer.from(await imageResponse.arrayBuffer());
+  if (!bytes.length || bytes.length > 5 * 1024 * 1024) throw new Error("L'image dépasse la limite de 5 Mo ou est vide.");
+  const key = "products/openverse-" + crypto.randomUUID() + "." + extension;
+  const client = new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } });
+  await client.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: bytes, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" }));
+  const sourceUrl = /^https?:\/\//i.test(String(detail.foreign_landing_url || "")) ? detail.foreign_landing_url : "";
+  const licenseUrl = /^https?:\/\//i.test(String(detail.license_url || "")) ? detail.license_url : "";
+  const title = String(detail.title || "Image produit").trim().slice(0, 180);
+  const creator = String(detail.creator || "Auteur non renseigné").trim().slice(0, 120);
+  const licenseLabel = license.toUpperCase() + (detail.license_version ? " " + detail.license_version : "");
+  const attribution = ["Photo « " + title + " »", "par " + creator, "licence " + licenseLabel,
+    sourceUrl ? "source : " + sourceUrl : "", licenseUrl ? "conditions : " + licenseUrl : ""].filter(Boolean).join(" — ").slice(0, 600);
+  return { key, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, attribution, title, creator, license: licenseLabel, licenseUrl, sourceUrl };
+}
+
+
 
 /** Admin-only helper: signed upload for the animated storefront cover. */
 export async function createCoverUpload({ contentType, size }) {

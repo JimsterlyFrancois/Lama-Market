@@ -1,7 +1,8 @@
 import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { authClient,getAccessToken } from "../lib/auth-client";
-import { getMyProfile,updateMyProfile,getMyNotifications,getMyAddresses,saveMyAddress,deleteMyAddress,getMyNotificationPreferences,updateMyNotificationPreferences,getMyAccessContext } from "../lib/commerce";
+import { Camera,UserRound } from "lucide-react";
+import { getMyProfile,updateMyProfile,getProfilePhotoUploadUrl,getMyNotifications,getMyAddresses,saveMyAddress,deleteMyAddress,getMyNotificationPreferences,updateMyNotificationPreferences,getMyAccessContext } from "../lib/commerce";
 export const Route=createFileRoute("/compte")({component:ProfilePage});
 const emptyAddress={recipientName:"",phone:"",addressLine:"",department:"",city:"Cap-Haïtien",area:"",landmark:"",instructions:"",isDefault:false};
 function ProfilePage(){
@@ -10,6 +11,7 @@ function ProfilePage(){
  const [address,setAddress]=useState(emptyAddress),[editingAddressId,setEditingAddressId]=useState("");
  const [busy,setBusy]=useState(false),[access,setAccess]=useState(null);
  const [preferences,setPreferences]=useState({email_enabled:true,sms_enabled:false});
+ const [photoBusy,setPhotoBusy]=useState(false);
  async function load(){
   try{
    const token=await getAccessToken();
@@ -19,6 +21,20 @@ function ProfilePage(){
  }
  useEffect(()=>{load();},[]);
  async function save(e){e.preventDefault();setBusy(true);try{const token=await getAccessToken();await updateMyProfile({data:{token,phone:profile.phone,preferredName:profile.preferred_name}});setNotice("Profil enregistré.");}catch(e){setNotice(e.message);}finally{setBusy(false);}}
+ async function uploadProfilePhoto(event){
+  const file=event.target.files?.[0];if(!file)return;
+  setPhotoBusy(true);setNotice("");
+  try{
+   const token=await getAccessToken();
+   const signed=await getProfilePhotoUploadUrl({data:{token,contentType:file.type,size:file.size}});
+   const response=await fetch(signed.uploadUrl,{method:"PUT",headers:signed.headers,body:file});
+   if(!response.ok)throw new Error("L'envoi de la photo a échoué.");
+   await updateMyProfile({data:{token,phone:profile.phone,preferredName:profile.preferred_name,avatarUrl:signed.publicUrl}});
+   setProfile(current=>({...current,image:signed.publicUrl}));
+   setNotice("Photo de profil mise à jour.");
+  }catch(error){setNotice(error.message||"Impossible de modifier la photo de profil.");}
+  finally{setPhotoBusy(false);event.target.value="";}
+ }
  async function saveAddress(e){
   e.preventDefault();setBusy(true);
   try{const token=await getAccessToken();await saveMyAddress({data:{token,...address,addressId:editingAddressId||undefined}});setAddress(emptyAddress);setEditingAddressId("");await load();setNotice("Adresse de livraison enregistrée.");}
@@ -44,6 +60,12 @@ function ProfilePage(){
   <div className="commerce-container">
    <div className="commerce-title"><span>ESPACE PERSONNEL</span><h1>Mon profil</h1><p>Gérez vos coordonnées, vos adresses et vos préférences.</p><span className="cover-current-label">{access?.primaryRole==="admin"?"ADM":access?.primaryRole==="courier"?"Livreur":access?.primaryRole==="customer"?"Acheteur · Actif":access?.primaryRole?"Équipe":"Compte"}</span></div>
    {notice&&<div className="form-message" role="status">{notice}</div>}
+   <section className="commerce-panel profile-avatar-panel">
+    <div className="profile-avatar-preview">{profile.image?<img src={profile.image} alt="Photo de profil actuelle"/>:<UserRound size={34} aria-hidden="true"/>}</div>
+    <div className="profile-avatar-copy"><h2>Photo de profil</h2><p className="muted-note">Choisissez une photo JPG, PNG ou WebP. Elle sera visible dans votre espace personnel Lama Market.</p>
+     <label className="account-submit profile-avatar-upload"><Camera size={16}/> {photoBusy?"Envoi de la photo…":"Changer la photo"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadProfilePhoto}/></label>
+    </div>
+   </section>
    <div className="profile-grid">
     <section className="commerce-panel"><h2>Mes coordonnées</h2><form className="account-form" onSubmit={save}>
      <label>Adresse e-mail<input value={email} disabled/></label>

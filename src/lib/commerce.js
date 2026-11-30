@@ -40,8 +40,14 @@ export const getCatalog = createServerFn({ method: "GET" }).handler(async () => 
 export const getMyProfile = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   const user = await ensureCustomer(data.token);
   const db = await getDb();
-  const result = await db.query("select cp.phone,cp.preferred_name,u.name,u.email from public.customer_profiles cp join neon_auth.\"user\" u on u.id=cp.user_id where cp.user_id=$1", [user.id]);
+  const result = await db.query("select cp.phone,cp.preferred_name,u.name,u.email,u.image from public.customer_profiles cp join neon_auth.\"user\" u on u.id=cp.user_id where cp.user_id=$1", [user.id]);
   return { user, profile: result.rows[0] ?? null };
+});
+ 
+export const getProfilePhotoUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const user = await requireUser(data.token);
+  const storage = await import("./storage.server");
+  return storage.createProfilePhotoUpload({ userId: user.id, contentType: data.contentType, size: Number(data.size) });
 });
 
 export const updateMyProfile = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
@@ -50,6 +56,17 @@ export const updateMyProfile = createServerFn({ method: "POST" }).validator((dat
   const phone = clean(data.phone, 40);
   const preferredName = clean(data.preferredName, 120);
   await db.query("update public.customer_profiles set phone=$2,preferred_name=$3,updated_at=now() where user_id=$1", [user.id, phone || null, preferredName || null]);
+  if (Object.prototype.hasOwnProperty.call(data, "avatarUrl")) {
+    const avatarUrl = clean(data.avatarUrl, 2000);
+    if (avatarUrl) {
+      const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+      const expectedPrefix = endpoint ? endpoint + "/product-images/profiles/" + user.id + "/" : "";
+      if (!expectedPrefix || !avatarUrl.startsWith(expectedPrefix) || !/\.(jpg|jpeg|png|webp)$/i.test(avatarUrl)) {
+        fail("La photo de profil doit provenir du stockage sécurisé de votre compte.");
+      }
+    }
+    await db.query('update neon_auth."user" set image=$2,"updatedAt"=now() where id=$1', [user.id, avatarUrl || null]);
+  }
   return { ok: true };
 });
 
@@ -236,7 +253,11 @@ export const adminCreateProduct = createServerFn({ method: "POST" }).validator((
   if(!categoryRow.rowCount)fail("Sélectionnez une catégorie active.");
   const result = await db.query("insert into public.products(name,description,category,price,old_price,discount_ends_at,stock,image_url,is_active,sku,low_stock_threshold,sort_order) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0) returning id", [name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,stock,clean(data.imageUrl,1000)||null,data.isActive===true,clean(data.sku,80)||null,Math.max(0,Number(data.lowStockThreshold)||5)]);
   if (stock > 0) await db.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",[result.rows[0].id,stock,admin.id]);
-  if (data.imageKey) await db.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary) values($1,$2,$3,true)",[result.rows[0].id,clean(data.imageKey,1024),name]);
+  if (data.imageKey) {
+    const attribution = clean(data.imageAttribution, 600);
+    const altText = attribution ? name + ". " + attribution : name;
+    await db.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary) values($1,$2,$3,true)",[result.rows[0].id,clean(data.imageKey,1024),altText]);
+  }
   return { id: result.rows[0].id };
 });
 
@@ -535,6 +556,40 @@ export const getProductImageUploadUrl = createServerFn({ method: "POST" }).valid
   await requireRole(data.token, ["admin"]);
   const storage = await import("./storage.server");
   return storage.createProductUpload({ contentType: data.contentType, size: Number(data.size) });
+});
+
+export const searchProductImages = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const query = clean(data.query, 160);
+  if (query.length < 2) fail("Saisissez au moins deux caractères pour rechercher une image.");
+  const url = new URL("https://api.openverse.org/v1/images/");
+  url.searchParams.set("q", query);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("page_size", "12");
+  url.searchParams.set("license_type", "commercial,modification");
+  url.searchParams.set("mature", "false");
+  let response;
+  try { response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) }); }
+  catch { fail("La recherche d'images est momentanément indisponible. Réessayez."); }
+  if (!response.ok) fail(response.status === 429 ? "La recherche d'images est temporairement limitée. Réessayez plus tard." : "Le service de recherche d'images n'a pas répondu correctement.", 502);
+  const payload = await response.json().catch(() => null);
+  const results = (payload?.results || []).filter((item) => /^[0-9a-f-]{36}$/i.test(String(item.id || ""))).map((item) => ({
+    id: item.id, title: clean(item.title || "Image sans titre", 180),
+    thumbnail: "https://api.openverse.org/v1/images/" + encodeURIComponent(item.id) + "/thumb/",
+    creator: clean(item.creator || "Auteur non renseigné", 120), creatorUrl: item.creator_url || null,
+    license: clean(item.license || "Licence non renseignée", 30), licenseVersion: clean(item.license_version || "", 20),
+    licenseUrl: item.license_url || null, sourceUrl: item.foreign_landing_url || null,
+    attribution: clean(item.attribution || "", 600), width: Number(item.width) || null, height: Number(item.height) || null,
+  }));
+  return { results, total: Number(payload?.result_count) || results.length };
+});
+
+export const adminImportProductImage = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const imageId = clean(data.imageId, 50);
+  if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
+  const storage = await import("./storage.server");
+  return storage.importOpenverseProductImage({ imageId });
 });
 
 
