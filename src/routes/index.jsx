@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import ProductDetailDialog from "../components/site/ProductDetailDialog";
+import AccountMenu from "../components/site/AccountMenu";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3,
-  ChevronRight, SlidersHorizontal, PackageSearch, RefreshCw,
+  ChevronRight, SlidersHorizontal, PackageSearch, RefreshCw, ImageOff,
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
@@ -101,7 +102,7 @@ function HomePage() {
           <a href="#avantages">Nos engagements</a>
         </nav>
         <div className="header-actions">
-          <a className="header-account" href="/auth">Mon compte</a>
+          <AccountMenu compact />
           <a className="header-cta" href="/panier"><ShoppingBasket size={17} /> Mon panier</a>
         </div>
       </header>
@@ -204,10 +205,19 @@ function ProductCard({ product, onAdd }) {
   const mainImage = gallery.find((image) => image.isPrimary)?.url || gallery[0]?.url || product.image_url;
   const available = Number(product.stock ?? 0) > 0;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [imageUnavailable, setImageUnavailable] = useState(false);
+  useEffect(() => setImageUnavailable(false), [mainImage]);
   return (
     <article className="product-card">
       <button type="button" className="product-image-wrap product-image-open" onClick={() => setDetailsOpen(true)} aria-label={`Voir les détails et les photos de ${product.name}`}>
-        {mainImage ? <img className="product-image" src={mainImage} alt={product.name} loading="lazy" /> : <span className="product-placeholder"><img src="/images/lama-market-logo.svg" alt="" className="product-placeholder-logo" width="52" height="52" /><span>Lama Market</span></span>}
+        {mainImage && !imageUnavailable ? (
+          <img className="product-image" src={mainImage} alt={product.name} loading="lazy" onError={() => setImageUnavailable(true)} />
+        ) : (
+          <span className="product-placeholder product-image-unavailable">
+            <ImageOff size={26} aria-hidden="true" />
+            <span>{mainImage ? "Photo indisponible" : "Aucune photo disponible"}</span>
+          </span>
+        )}
         {product.badge && <span className="product-badge">{product.badge}</span>}
         {!available && <span className="stock-badge">Épuisé</span>}
         <span className="product-image-view-hint">Voir le produit</span>
