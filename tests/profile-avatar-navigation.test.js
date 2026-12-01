@@ -4,19 +4,17 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("the signed-in profile photo replaces the account control and opens the profile directly", async () => {
+test("the header uses a simple account icon and opens the account area", async () => {
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const home = await read("../src/routes/index.jsx");
   const css = await read("../src/styles/app.css");
 
   assert.match(home, /<AccountMenu compact \/>/);
-  assert.match(menu, /to="\/compte"/);
-  assert.match(menu, /aria-label="Ouvrir mon profil"/);
-  assert.match(menu, /result\?\.profile\?\.image \|\| result\?\.user\?\.image \|\| current\.image/);
-  assert.ok(menu.includes('onError={() => setAvatarUrl("")}'));
-  assert.doesNotMatch(menu, /aria-haspopup="menu"|role="menu"|setOpen/);
-  assert.match(css, /\.account-avatar-link \.account-menu-avatar/);
-  assert.match(css, /object-fit: cover/);
+  assert.match(menu, /UserRound/);
+  assert.match(menu, /to=\{authenticated \? "\/compte" : "\/auth"\}/);
+  assert.match(menu, /aria-label=\{authenticated \? "Ouvrir mon compte"/);
+  assert.doesNotMatch(menu, /account-menu-avatar|avatarUrl|getMyProfile|<img/);
+  assert.doesNotMatch(css, /account-avatar-link|account-menu-avatar/);
 });
 
 test("profile photo upload persists the selected image in the authenticated user profile", async () => {
