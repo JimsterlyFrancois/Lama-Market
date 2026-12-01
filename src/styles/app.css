@@ -594,3 +594,110 @@ html[data-theme="dark"] .product-image-unavailable {
     min-height: 42px;
   }
 }
+
+
+/* Branded network and automatic catalogue synchronization states. */
+.hero-connection-state {
+  width: 100%;
+  height: 100%;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 28px;
+  border: 1px solid #e2eadc;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #f8fbf4, #eaf2e2);
+  color: #176b45;
+}
+.hero-connection-logo {
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 16px 38px rgba(24, 75, 47, .1);
+}
+.hero-connection-logo img {
+  display: block;
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+}
+.hero-connection-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border: 1px solid rgba(23, 107, 69, .14);
+  border-radius: 999px;
+  background: rgba(255,255,255,.9);
+  color: #315c3e;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.hero-connection-spinner,
+.catalog-sync-spinner {
+  display: block;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  border: 3px solid #dce8d5;
+  border-top-color: #176b45;
+  border-radius: 50%;
+  animation: spin .85s linear infinite;
+}
+.catalog-sync-message {
+  min-height: 245px;
+  gap: 16px;
+  border-style: solid;
+  border-color: #e2eadc;
+  background: linear-gradient(145deg, #fff, #f5f8f1);
+}
+.catalog-sync-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+html[data-theme="dark"] .hero-connection-state,
+html[data-theme="dark"] .catalog-sync-message {
+  border-color: #344b39;
+  background: linear-gradient(145deg, #19271e, #203429);
+  color: #d9eadb;
+}
+html[data-theme="dark"] .hero-connection-indicator {
+  border-color: #45604c;
+  background: #19271e;
+  color: #d9eadb;
+}
+@media (max-width: 640px) {
+  .hero-connection-state {
+    min-height: 220px;
+    gap: 16px;
+    border-radius: 22px;
+  }
+  .hero-connection-logo {
+    width: 88px;
+    height: 88px;
+    border-radius: 22px;
+  }
+  .hero-connection-logo img {
+    width: 66px;
+    height: 66px;
+  }
+  .hero-connection-indicator {
+    font-size: 11px;
+    padding: 9px 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-connection-spinner,
+  .catalog-sync-spinner { animation-duration: 1.8s; }
+}
