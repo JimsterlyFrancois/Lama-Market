@@ -27,8 +27,18 @@ test("P0: login cannot launch duplicate workspace redirects", async () => {
   assert.match(auth, /access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
 });
 
-test("P1: Lama Market always renders in light mode without a theme toggle", async () => {
+test("P1: Lama Market supports light and dark modes and defaults to light", async () => {
   const root = await read("../src/routes/__root.jsx");
+  const css = await read("../src/styles/app.css");
   assert.match(root, /data-theme="light"/);
-  assert.doesNotMatch(root, /GlobalThemeToggle|global-floating-actions|Mode sombre/);
+  assert.match(root, /GlobalThemeToggle/);
+  assert.match(root, /global-floating-actions/);
+  assert.match(root, /localStorage\.getItem\("lama-market-theme"\)/);
+  assert.match(root, /localStorage\.setItem\("lama-market-theme"/);
+  assert.match(root, /saved === "dark"/);
+  assert.doesNotMatch(root, /prefers-color-scheme/);
+  assert.match(root, /aria-label=\{dark \? "Activer le mode clair" : "Activer le mode sombre"\}/);
+  assert.match(css, /\.global-theme-toggle/);
+  assert.match(css, /html\[data-theme="dark"\] body/);
+  assert.match(css, /html\[data-theme="dark"\] \.commerce-page/);
 });
