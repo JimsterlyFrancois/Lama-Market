@@ -399,6 +399,11 @@ test("P5: admin image search uses Openverse thumbnails with original-file fallba
   assert.match(storage, /detail\.url/);
   assert.match(storage, /full_size=true/);
   assert.match(storage, /fetchOpenverseImage/);
+  assert.match(storage, /rawHost\.startsWith\("\["\)/);
+  assert.match(storage, /host\.includes\(":"\)/);
+  assert.match(storage, /response\.body\?\.getReader\(\)/);
+  assert.match(storage, /reader\.cancel\(\)/);
+  assert.doesNotMatch(storage, /response\.arrayBuffer\(\)/);
   assert.match(storage, /permittedLicenses/);
   assert.match(storage, /products\/openverse-/);
   assert.match(admin, /Rechercher une image libre/);
