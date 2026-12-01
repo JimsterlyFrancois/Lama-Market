@@ -1,57 +1,32 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { UserRound } from "lucide-react";
-import { authClient, getAccessToken } from "../../lib/auth-client";
-import { getMyProfile } from "../../lib/commerce";
+import { authClient } from "../../lib/auth-client";
 
-const avatarClass =
-  "account-avatar-link grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-full border-2 border-primary/20 bg-card p-0 text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+const accountLinkClass =
+  "grid h-10 w-10 flex-none place-items-center rounded-full text-foreground/70 transition-colors hover:bg-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
 export default function AccountMenu() {
-  const [user, setUser] = useState(null);
-  const [avatarUrl, setAvatarUrl] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
 
-    async function loadProfileShortcut() {
+    async function checkSession() {
       try {
-        if (!authClient) return;
-
-        const session = await authClient.getSession();
-        const current = session?.data?.user;
-
-        if (!active) return;
-
-        if (!current?.emailVerified) {
-          setUser(null);
-          setAvatarUrl("");
-          return;
-        }
-
-        setUser(current);
-        setAvatarUrl(current.image || "");
-
-        try {
-          const token = await getAccessToken();
-          const result = await getMyProfile({ data: { token } });
-          if (!active) return;
-          setAvatarUrl(result?.profile?.image || result?.user?.image || current.image || "");
-        } catch {
-          // The authenticated Neon user image remains a safe fallback.
+        const session = authClient ? await authClient.getSession() : null;
+        if (active) {
+          setAuthenticated(Boolean(session?.data?.user?.emailVerified));
         }
       } catch {
-        if (active) {
-          setUser(null);
-          setAvatarUrl("");
-        }
+        if (active) setAuthenticated(false);
       } finally {
         if (active) setLoading(false);
       }
     }
 
-    loadProfileShortcut();
+    void checkSession();
     return () => {
       active = false;
     };
@@ -59,45 +34,20 @@ export default function AccountMenu() {
 
   if (loading) {
     return (
-      <span className={avatarClass}
-        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }} aria-label="Chargement du profil" aria-busy="true">
+      <span className={accountLinkClass} aria-label="Vérification du compte" aria-busy="true">
         <UserRound className="h-5 w-5 opacity-45" strokeWidth={1.9} aria-hidden="true" />
       </span>
     );
   }
 
-  if (!user) {
-    return (
-      <Link
-        to="/auth"
-        aria-label="Se connecter ou créer un compte"
-        title="Connexion / Inscription"
-        className={avatarClass}
-        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }}
-      >
-        <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
-      </Link>
-    );
-  }
-
   return (
     <Link
-      to="/compte"
-      aria-label="Ouvrir mon profil"
-      title="Mon profil"
-      className={avatarClass}
-        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }}
+      to={authenticated ? "/compte" : "/auth"}
+      aria-label={authenticated ? "Ouvrir mon compte" : "Se connecter ou créer un compte"}
+      title={authenticated ? "Mon compte" : "Connexion / Inscription"}
+      className={accountLinkClass}
     >
-      {avatarUrl ? (
-        <img
-          className="account-menu-avatar"
-          src={avatarUrl}
-          alt="Photo de profil"
-          onError={() => setAvatarUrl("")}
-        />
-      ) : (
-        <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
-      )}
+      <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
     </Link>
   );
 }
