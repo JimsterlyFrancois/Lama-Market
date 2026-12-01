@@ -59,7 +59,7 @@ test("signed-in header uses the uploaded profile picture and profile route accep
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const profile = await read("../src/routes/compte.jsx");
   assert.match(route, /<AccountMenu compact \/>/);
-  assert.match(menu, /profile\?\.profile\?\.image \|\| current\.image/);
+  assert.match(menu, /result\?\.profile\?\.image \|\| result\?\.user\?\.image \|\| current\.image/);
   assert.match(menu, /onError=\{\(\) => setAvatarUrl\(""\)\}/);
   assert.match(profile, /getProfilePhotoUploadUrl/);
   assert.match(profile, /accept="image\/jpeg,image\/png,image\/webp"/);
