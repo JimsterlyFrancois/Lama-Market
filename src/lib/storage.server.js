@@ -60,33 +60,108 @@ export async function createProfilePhotoUpload({ userId, contentType, size }) {
   return { key, uploadUrl, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, headers: { "Content-Type": contentType } };
 }
 
-/** Import an openly licensed Openverse thumbnail into Lama Market's own public image bucket. */
+/** Accept only public HTTPS image URLs returned by Openverse. */
+function safeOpenverseImageUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || url.username || url.password) return "";
+    if (
+      host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      /^0\./.test(host) || /^10\./.test(host) || /^127\./.test(host) ||
+      /^169\.254\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host === "[::1]" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")
+    ) return "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
+/** Retrieve an image while validating each redirect and the actual response type. */
+async function fetchOpenverseImage(candidateUrl) {
+  let currentUrl = safeOpenverseImageUrl(candidateUrl);
+  if (!currentUrl) return null;
+  for (let hop = 0; hop < 4; hop += 1) {
+    let response;
+    try {
+      response = await fetch(currentUrl, {
+        headers: { Accept: "image/jpeg,image/png,image/webp" },
+        signal: AbortSignal.timeout(7000),
+        redirect: "manual",
+      });
+    } catch {
+      return null;
+    }
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location) return null;
+      try {
+        currentUrl = safeOpenverseImageUrl(new URL(location, currentUrl).toString());
+      } catch {
+        return null;
+      }
+      if (!currentUrl) return null;
+      continue;
+    }
+    if (!response.ok) return null;
+    const contentType = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const extension = allowed.get(contentType);
+    if (!extension) return null;
+    const declaredSize = Number(response.headers.get("content-length") || 0);
+    if (declaredSize > 5 * 1024 * 1024) return null;
+    let bytes;
+    try {
+      bytes = Buffer.from(await response.arrayBuffer());
+    } catch {
+      return null;
+    }
+    if (!bytes.length || bytes.length > 5 * 1024 * 1024) return null;
+    return { bytes, contentType, extension };
+  }
+  return null;
+}
+
+/** Import a commercially usable Openverse image, falling back from a broken preview to its original file. */
 export async function importOpenverseProductImage({ imageId }) {
   if (!/^[0-9a-f-]{36}$/i.test(String(imageId || ""))) throw new Error("Image sélectionnée invalide.");
   const endpoint = process.env.AWS_ENDPOINT_URL_S3;
   const region = process.env.AWS_REGION || "us-east-2";
   if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
-  const detailResponse = await fetch("https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/", {
-    headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000),
-  });
+  let detailResponse;
+  try {
+    detailResponse = await fetch("https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/", {
+      headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new Error("La vérification de cette image est momentanément indisponible. Réessayez ou importez votre propre photo.");
+  }
   if (!detailResponse.ok) throw new Error("Impossible de vérifier la licence de cette image.");
-  const detail = await detailResponse.json();
+  const detail = await detailResponse.json().catch(() => null);
+  if (!detail) throw new Error("Les informations de cette image sont indisponibles.");
   const license = String(detail.license || "").toLowerCase();
   const permittedLicenses = new Set(["cc0", "pdm", "by", "by-sa", "cc-by", "cc-by-sa"]);
   if (!permittedLicenses.has(license)) throw new Error("Cette image n'a pas une licence suffisamment claire pour un usage commercial. Choisissez une autre photo.");
   if (detail.mature) throw new Error("Cette image ne peut pas être utilisée dans le catalogue.");
-  const thumbnailUrl = "https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/thumb/?full_size=false&compressed=true";
-  const imageResponse = await fetch(thumbnailUrl, {
-    headers: { Accept: "image/jpeg,image/png,image/webp" }, signal: AbortSignal.timeout(15000),
-  });
-  if (!imageResponse.ok) throw new Error("Impossible de récupérer cette image.");
-  const contentType = String(imageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const extension = allowed.get(contentType);
-  if (!extension) throw new Error("Le format retourné par la source n'est pas accepté.");
-  const declaredSize = Number(imageResponse.headers.get("content-length") || 0);
-  if (declaredSize > 5 * 1024 * 1024) throw new Error("L'image dépasse la limite de 5 Mo.");
-  const bytes = Buffer.from(await imageResponse.arrayBuffer());
-  if (!bytes.length || bytes.length > 5 * 1024 * 1024) throw new Error("L'image dépasse la limite de 5 Mo ou est vide.");
+
+  const proxyBase = "https://api.openverse.org/v1/images/" + encodeURIComponent(imageId) + "/thumb/";
+  const candidates = [...new Set([
+    detail.thumbnail,
+    detail.url,
+    proxyBase + "?full_size=true&compressed=true",
+    proxyBase + "?full_size=false&compressed=true",
+  ].map(safeOpenverseImageUrl).filter(Boolean))];
+  let importedImage = null;
+  for (const candidate of candidates) {
+    importedImage = await fetchOpenverseImage(candidate);
+    if (importedImage) break;
+  }
+  if (!importedImage) {
+    throw new Error("Impossible de récupérer cette image depuis sa source. Essayez une autre photo ou importez un fichier.");
+  }
+
+  const { bytes, contentType, extension } = importedImage;
   const key = "products/openverse-" + crypto.randomUUID() + "." + extension;
   const client = new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } });
   await client.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: bytes, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" }));
@@ -99,8 +174,6 @@ export async function importOpenverseProductImage({ imageId }) {
     sourceUrl ? "source : " + sourceUrl : "", licenseUrl ? "conditions : " + licenseUrl : ""].filter(Boolean).join(" — ").slice(0, 600);
   return { key, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, attribution, title, creator, license: licenseLabel, licenseUrl, sourceUrl };
 }
-
-
 
 /** Admin-only helper: signed upload for the animated storefront cover. */
 /** Admin-only helper: signed upload for the storefront cover. */
