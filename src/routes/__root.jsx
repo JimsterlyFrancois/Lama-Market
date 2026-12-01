@@ -23,9 +23,6 @@ export const Route = createRootRoute({
       { property: "og:site_name", content: "Lama Market" },
       { property: "og:title", content: "Lama Market — Qualité, variété au meilleur prix" },
       { property: "og:description", content: "Découvrez les produits disponibles chez Lama Market, à Cap-Haïtien." },
-      { property: "og:image", content: "/images/lama-market-cover.webp" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "/images/lama-market-cover.webp" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
