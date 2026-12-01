@@ -108,7 +108,7 @@ function AuthPage(){
   <Link to="/" className="back-link">← Retour à Lama Market</Link>
   <div className="account-brand">Lama <strong>Market</strong></div>
   <h1>{mode==="signup"?"Créer votre compte":mode==="verify"?"Vérifier votre adresse":mode==="forgot"?"Mot de passe oublié":mode==="reset"?"Nouveau mot de passe":"Connexion"}</h1>
-  <p>{mode==="verify"?"Saisissez le code à 6 chiffres reçu par e-mail.":mode==="reset"?"Saisissez le code reçu et choisissez un nouveau mot de passe.":mode==="signup"?"Votre compte personnel est disponible dès que votre adresse e-mail est vérifiée. Les accès de gestion sont attribués séparément aux personnes concernées.":"Accédez à votre compte personnel, à vos commandes et à votre suivi de livraison. Les accès de gestion apparaissent séparément selon votre rôle."}</p>
+  <p>{mode==="verify"?"Saisissez le code à 6 chiffres reçu par e-mail.":mode==="reset"?"Saisissez le code reçu et choisissez un nouveau mot de passe.":mode==="signup"?"Votre compte personnel est disponible dès que votre adresse e-mail est vérifiée. Les accès de gestion sont attribués séparément aux personnes concernées.":"Accédez à votre compte personnel, à vos commandes et au suivi de vos livraisons."}</p>
   {mainMode&&<div className="auth-switch">
    <button type="button" className={mode==="signin"?"selected":""} onClick={()=>switchMode("signin")}>Se connecter</button>
    <button type="button" className={mode==="signup"?"selected":""} onClick={()=>switchMode("signup")}>Créer un compte</button>
