@@ -5,7 +5,7 @@ import { authClient, getAccessToken } from "../../lib/auth-client";
 import { getMyProfile } from "../../lib/commerce";
 
 const avatarClass =
-  "account-avatar-link grid h-11 w-11 flex-none place-items-center overflow-hidden rounded-full border-2 border-primary/20 bg-card p-0 text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+  "account-avatar-link grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-full border-2 border-primary/20 bg-card p-0 text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
 export default function AccountMenu() {
   const [user, setUser] = useState(null);
@@ -59,7 +59,8 @@ export default function AccountMenu() {
 
   if (loading) {
     return (
-      <span className={avatarClass} aria-label="Chargement du profil" aria-busy="true">
+      <span className={avatarClass}
+        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }} aria-label="Chargement du profil" aria-busy="true">
         <UserRound className="h-5 w-5 opacity-45" strokeWidth={1.9} aria-hidden="true" />
       </span>
     );
@@ -72,6 +73,7 @@ export default function AccountMenu() {
         aria-label="Se connecter ou créer un compte"
         title="Connexion / Inscription"
         className={avatarClass}
+        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }}
       >
         <UserRound className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
       </Link>
@@ -84,6 +86,7 @@ export default function AccountMenu() {
       aria-label="Ouvrir mon profil"
       title="Mon profil"
       className={avatarClass}
+        style={{ width: 36, height: 36, minWidth: 36, minHeight: 36 }}
     >
       {avatarUrl ? (
         <img
