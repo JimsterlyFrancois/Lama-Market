@@ -199,7 +199,7 @@ test("P2: login and the professional profile entry are visible and staff access 
   assert.match(header,/Connexion/);
   assert.match(menu,/UserRound/);
   assert.match(menu,/to="\/compte"/);
-  assert.match(menu,/aria-label="Ouvrir mon profil"/);
+  assert.match(menu,/aria-label=\{authenticated \? "Ouvrir mon compte"/);
   assert.doesNotMatch(menu,/aria-haspopup="menu"|role="menu"/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
   assert.match(auth,/getMyAccessContext/);
@@ -370,7 +370,7 @@ test("P5: account holders can upload and save only their own profile photo", asy
   assert.match(storage, /profiles\/" \+ userId/);
   assert.match(account, /uploadProfilePhoto/);
   assert.match(account, /getProfilePhotoUploadUrl/);
-  assert.match(menu, /account-menu-avatar/);
+  assert.match(menu, /UserRound/);\n  assert.doesNotMatch(menu, /account-menu-avatar|avatarUrl|getMyProfile|<img/);
 });
 
 test("P5: administrator navigation exposes dedicated tabs instead of one long settings page", async () => {
