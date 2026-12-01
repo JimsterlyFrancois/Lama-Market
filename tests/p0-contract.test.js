@@ -406,9 +406,10 @@ test("P5: administrators can search commercially usable Openverse images by prod
 test("customer catalogue search and filters stay sticky below the header while scrolling", async () => {
   const home = await read("../src/routes/index.jsx");
   const css = await read("../src/styles/app.css");
-  assert.match(home, /<div className="catalog-sticky-controls">[\\s\\S]*className="search-box"/);
-  assert.match(css, /\.site-shell\\{overflow:clip\\}/);
-  assert.match(css, /\.catalog-sticky-controls\\{position:sticky;top:78px/);
-  assert.match(css, /@media\\(max-width:640px\\)\\{\.catalog-sticky-controls\\{top:122px\\}/);
-  assert.match(css, /html\\[data-theme="dark"\\] \.catalog-sticky-controls/);
+  assert.ok(home.includes('<div className="catalog-sticky-controls">'));
+  assert.ok(home.includes('<label className="search-box">'));
+  assert.ok(css.includes(".site-shell{overflow:clip}"));
+  assert.ok(css.includes(".catalog-sticky-controls{position:sticky;top:78px"));
+  assert.ok(css.includes("@media(max-width:640px){\n .catalog-sticky-controls{top:122px}"));
+  assert.ok(css.includes('html[data-theme="dark"] .catalog-sticky-controls'));
 });
