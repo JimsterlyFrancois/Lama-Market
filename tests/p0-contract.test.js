@@ -25,6 +25,7 @@ test("the storefront uses its logo and no longer references the retired fallback
   assert.match(home, /\/images\/lama-market-logo\.svg/);
   assert.match(home, /appearance\.heroCoverUrl/);
   assert.match(root, /rel: "icon"/);
+  assert.doesNotMatch(root, /lama-market-cover\.webp/);
   await assert.rejects(access(new URL("../public/images/lama-market-cover.webp", import.meta.url)));
   await access(new URL("../public/images/lama-market-logo.svg", import.meta.url));
 });
