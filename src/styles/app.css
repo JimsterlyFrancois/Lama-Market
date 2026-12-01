@@ -313,8 +313,11 @@ html[data-theme="dark"] .catalog-sticky-controls{background:rgba(16,25,20,.96);b
 html[data-theme="dark"] .product-code-toolbar{background:#19271e;border-color:#344b39}
 @media(max-width:899px){
  .commerce-page:has(.admin-tabs) .admin-tabs{position:sticky;top:0;z-index:100;display:flex;flex-direction:row;overflow-x:auto;background:var(--surface)}
- .catalog-sticky-controls{top:70px;margin:0 -4px;padding:8px 4px 2px}}@media(max-width:640px){.catalog-sticky-controls{top:122px}}@media(max-width:899px){
+ .catalog-sticky-controls{top:70px;margin:0 -4px;padding:8px 4px 2px}
  .product-code-toolbar{align-items:stretch;flex-direction:column}
+}
+@media(max-width:640px){
+ .catalog-sticky-controls{top:122px}
 }
 
 @media(min-width:900px){
