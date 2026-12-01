@@ -18,13 +18,14 @@ test("the application uses Neon Auth and does not declare legacy auth SDKs", asy
   assert.equal(dependencies["@base44/sdk"], undefined);
 });
 
-test("the official cover and logo are included in the storefront", async () => {
+test("the storefront uses its logo and no longer references the retired fallback cover", async () => {
   const home = await read("../src/routes/index.jsx");
   const root = await read("../src/routes/__root.jsx");
-  assert.match(home, /\/images\/lama-market-cover\.webp/);
+  assert.doesNotMatch(home, /lama-market-cover\.webp/);
   assert.match(home, /\/images\/lama-market-logo\.svg/);
+  assert.match(home, /appearance\.heroCoverUrl/);
   assert.match(root, /rel: "icon"/);
-  await access(new URL("../public/images/lama-market-cover.webp", import.meta.url));
+  await assert.rejects(access(new URL("../public/images/lama-market-cover.webp", import.meta.url)));
   await access(new URL("../public/images/lama-market-logo.svg", import.meta.url));
 });
 
