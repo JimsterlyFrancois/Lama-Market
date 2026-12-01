@@ -4,15 +4,20 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("P0: Neon Auth sends cross-origin cookies and reads the JWT from the refreshed session", async () => {
+test("P0: Neon Auth sends cross-origin cookies and requests a real JWT from token()", async () => {
   const client = await read("../src/lib/auth-client.js");
   assert.ok(client.includes('credentials: "include"'));
   assert.ok(client.includes("authClient.getSession"));
-  assert.ok(client.includes('"X-Force-Fetch"'));
-  assert.ok(client.includes("session?.data?.session?.token"));
   assert.ok(client.includes("authClient.token()"));
   assert.ok(client.includes("accessTokenRequest"));
+  assert.doesNotMatch(client, /session\?\.data\?\.session\?\.token/);
+  assert.doesNotMatch(client, /X-Force-Fetch/);
   assert.doesNotMatch(client, /localStorage.*token|sessionStorage.*token/i);
+});
+
+test("P0: sign-in remembers the administrator's browser session", async () => {
+  const auth = await read("../src/routes/auth.jsx");
+  assert.match(auth, /rememberMe:true/);
 });
 
 test("P0: login cannot launch duplicate workspace redirects", async () => {
@@ -22,9 +27,21 @@ test("P0: login cannot launch duplicate workspace redirects", async () => {
   assert.match(auth, /access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
 });
 
-test("P1: duplicate floating account control is removed while the brightness toggle remains", async () => {
+test("P1: Lama Market supports light and dark modes and remembers the selection", async () => {
   const root = await read("../src/routes/__root.jsx");
-  assert.doesNotMatch(root, /AccountMenu/);
+  const css = await read("../src/styles/app.css");
+  assert.match(root, /data-theme="light"/);
   assert.match(root, /GlobalThemeToggle/);
   assert.match(root, /global-floating-actions/);
-});
+  assert.match(root, /localStorage\.getItem\("lama-market-theme"\)/);
+  assert.match(root, /localStorage\.setItem\("lama-market-theme", next \? "dark" : "light"\)/);
+  assert.match(root, /const preferred = saved === "dark"/);
+  assert.doesNotMatch(root, /prefers-color-scheme/);
+  assert.match(root, /dataset\.theme = next \? "dark" : "light"/);
+  assert.match(root, /<Moon/);
+  assert.match(root, /<Sun/);
+  assert.match(root, /aria-pressed=\{dark\}/);
+  assert.match(css, /\.global-theme-toggle/);
+  assert.match(css, /html\[data-theme="dark"\] body/);
+  assert.match(css, /html\[data-theme="dark"\] \.commerce-page/);
+});;

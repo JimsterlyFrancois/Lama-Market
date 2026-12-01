@@ -25,7 +25,7 @@ export function useRealtimeSync(onChange, enabled = true) {
   }, [onChange]);
 
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") return undefined;
+    if (!enabled || typeof window === "undefined" || !import.meta.env.VITE_NEON_REALTIME_URL) return undefined;
 
     let disposed = false;
     let subscription = null;

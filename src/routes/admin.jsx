@@ -1,6 +1,6 @@
 import { useEffect,useState } from "react";
 import ProductCodeScanner from "../components/staff/ProductCodeScanner";
-import { createFileRoute,Link } from "@tanstack/react-router";
+import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
 import {
@@ -31,6 +31,7 @@ const emptyCategory={name:"",slug:"",description:"",imageUrl:"",sortOrder:"0",is
 const emptyCoupon={code:"",discountType:"percent",discountValue:"10",minimumOrder:"0",maxUses:"",startsAt:"",endsAt:"",isActive:true};
 
 function AdminPage(){
+ const navigate=useNavigate();
  const [data,setData]=useState(null),[deliveries,setDeliveries]=useState([]),[reports,setReports]=useState(null),[deliveryZones,setDeliveryZones]=useState([]),[editingZoneId,setEditingZoneId]=useState("");
  const [categories,setCategories]=useState([]),[customers,setCustomers]=useState([]),[coupons,setCoupons]=useState([]),[staff,setStaff]=useState([]);
  const [payments,setPayments]=useState([]),[adminNotifications,setAdminNotifications]=useState([]);
@@ -55,7 +56,14 @@ function AdminPage(){
    ]);
    setData(d);setDeliveries(l);setReports(r);setCoverUrl(appearance.heroCoverUrl||"");
    setCategories(cats);setCustomers(people);setCoupons(promos);setStaff(team);setDeliveryZones(zones);setPayments(paymentRows);setAdminNotifications(alerts);setMessage("");
-  }catch(e){setMessage(e.message||"Impossible de charger l'administration.");}
+  }catch(e){
+   const reason=String(e?.message||"");
+   if(e?.status===401||/connexion n'est plus active|session expirée|connectez-vous pour continuer/i.test(reason)){
+    await navigate({to:"/auth",replace:true});
+    return;
+   }
+   setMessage("Le tableau de bord est momentanément indisponible. Votre compte n'est pas déconnecté.");
+  }
  }
  useEffect(()=>{load();},[]);
  useRealtimeSync(load);

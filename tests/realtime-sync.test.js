@@ -14,6 +14,7 @@ test("Neon Realtime is configured through the official SDK", async () => {
   assert.match(server, /NEON_REALTIME_SECRET/);
   assert.match(hook, /createRealtimeClient/);
   assert.match(hook, /subscription\.renew/);
+  assert.match(hook, /!import\.meta\.env\.VITE_NEON_REALTIME_URL/);
 });
 
 test("Realtime change feed scopes private rows to the verified user or authorized staff", async () => {
@@ -46,4 +47,22 @@ test("the Realtime signing secret is not exposed through Vite environment variab
   const env = await read("../.env.example");
   assert.match(env, /^NEON_REALTIME_SECRET=/m);
   assert.doesNotMatch(env, /^VITE_NEON_REALTIME_SECRET=/m);
+});
+
+
+test("the storefront hides infrastructure errors and retries catalogue sync automatically", async () => {
+  const home = await read("../src/routes/index.jsx");
+  const root = await read("../src/routes/__root.jsx");
+  const css = await read("../src/styles/app.css");
+  assert.match(home, /setError\(true\)/);
+  assert.doesNotMatch(home, /Catalogue en attente de connexion|DATABASE_URL|Réessayer/);
+  assert.match(home, /setTimeout\(\(\) => \{/);
+  assert.match(home, /addEventListener\("online"/);
+  assert.match(home, /addEventListener\("offline"/);
+  assert.match(home, /hero-connection-logo/);
+  assert.match(home, /Connectez-vous à une source Internet/);
+  assert.match(home, /catalog-sync-spinner/);
+  assert.doesNotMatch(root, /lama-market-cover\.webp/);
+  assert.match(css, /\.catalog-sync-spinner/);
+  assert.match(css, /\.hero-connection-state/);
 });

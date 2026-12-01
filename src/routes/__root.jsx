@@ -23,9 +23,6 @@ export const Route = createRootRoute({
       { property: "og:site_name", content: "Lama Market" },
       { property: "og:title", content: "Lama Market — Qualité, variété au meilleur prix" },
       { property: "og:description", content: "Découvrez les produits disponibles chez Lama Market, à Cap-Haïtien." },
-      { property: "og:image", content: "/images/lama-market-cover.webp" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "/images/lama-market-cover.webp" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -37,13 +34,15 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   return (
-    <html lang="fr">
+    <html lang="fr" data-theme="light">
       <head>
         <HeadContent />
       </head>
       <body>
         <Outlet />
-        <div className="global-floating-actions"><GlobalThemeToggle /></div>
+        <div className="global-floating-actions">
+          <GlobalThemeToggle />
+        </div>
         <Scripts />
       </body>
     </html>
@@ -56,7 +55,7 @@ function GlobalThemeToggle() {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("lama-market-theme");
-      const preferred = saved === "dark" || (!saved && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+      const preferred = saved === "dark";
       setDark(Boolean(preferred));
       document.documentElement.dataset.theme = preferred ? "dark" : "light";
     } catch {
@@ -71,7 +70,7 @@ function GlobalThemeToggle() {
     try {
       window.localStorage.setItem("lama-market-theme", next ? "dark" : "light");
     } catch {
-      // The visual mode still changes when storage is unavailable.
+      // Keep the current visual mode when browser storage is unavailable.
     }
   }
 
@@ -82,6 +81,7 @@ function GlobalThemeToggle() {
       onClick={toggleTheme}
       aria-label={dark ? "Activer le mode clair" : "Activer le mode sombre"}
       title={dark ? "Mode clair" : "Mode sombre"}
+      aria-pressed={dark}
     >
       {dark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
       <span>{dark ? "Mode clair" : "Mode sombre"}</span>

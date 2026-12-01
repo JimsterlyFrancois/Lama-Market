@@ -18,13 +18,15 @@ test("the application uses Neon Auth and does not declare legacy auth SDKs", asy
   assert.equal(dependencies["@base44/sdk"], undefined);
 });
 
-test("the official cover and logo are included in the storefront", async () => {
+test("the storefront uses its logo and no longer references the retired fallback cover", async () => {
   const home = await read("../src/routes/index.jsx");
   const root = await read("../src/routes/__root.jsx");
-  assert.match(home, /\/images\/lama-market-cover\.webp/);
+  assert.doesNotMatch(home, /lama-market-cover\.webp/);
   assert.match(home, /\/images\/lama-market-logo\.svg/);
+  assert.match(home, /appearance\.heroCoverUrl/);
   assert.match(root, /rel: "icon"/);
-  await access(new URL("../public/images/lama-market-cover.webp", import.meta.url));
+  assert.doesNotMatch(root, /lama-market-cover\.webp/);
+  await assert.rejects(access(new URL("../public/images/lama-market-cover.webp", import.meta.url)));
   await access(new URL("../public/images/lama-market-logo.svg", import.meta.url));
 });
 
@@ -196,26 +198,24 @@ test("P2: login and the professional profile entry are visible and staff access 
   const workspace = await read("../src/routes/espace.jsx");
   assert.match(header,/Connexion/);
   assert.match(menu,/UserRound/);
-  assert.match(menu,/Mon compte/);
-  assert.match(menu,/Ouvrir mon espace/);
+  assert.ok(menu.includes('to={authenticated ? "/compte" : "/auth"}'));
+  assert.match(menu,/aria-label=\{authenticated \? "Ouvrir mon compte"/);
+  assert.doesNotMatch(menu,/aria-haspopup="menu"|role="menu"/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
   assert.match(auth,/getMyAccessContext/);
   assert.match(auth,/access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
   assert.ok(!auth.includes('navigate({to:"/espace"})'));
-  assert.match(menu,/destination === "\/admin"/);
-  assert.match(menu,/Tableau de bord ADM/);
   assert.match(admin,/admin-workspace-header/);
   assert.doesNotMatch(admin,/<Link to="\/(?:equipe|compte)">/);
   assert.ok(account.includes('access?.primaryRole && access.primaryRole !== "customer"'));
+  assert.match(account,/Accéder à l’administration/);
+  assert.match(account,/Ouvrir mon espace professionnel/);
   assert.match(serverAuth,/requireRole/);
   assert.match(workspace,/getMyAccessContext/);
   const accessBlock=commerce.slice(commerce.indexOf("export const getMyAccessContext"),commerce.indexOf("function slugifyCategory"));
   assert.match(accessBlock,/if \(roles\.has\("admin"\)\) return \{ destination: "\/admin", primaryRole: "admin" \}/);
   assert.match(accessBlock,/if \(account\.staff_role\) return \{ destination: "\/equipe", primaryRole: account\.staff_role \}/);
   assert.match(accessBlock,/account\.courier_active && roles\.has\("courier"\)/);
-  assert.match(menu,/Acheteur · Actif/);
-  assert.match(menu,/Livreur/);
-  assert.match(menu,/admin:\s*"ADM"/);
   assert.match(workspace,/getMyAccessContext/);
  });
 
@@ -294,10 +294,10 @@ test("P2: verified accounts open settings directly and show their database-assig
   const commerce = await read("../src/lib/commerce.js");
   assert.match(workspace,/access\.primaryRole === "customer"/);
   assert.match(workspace,/to: "\/compte", replace: true/);
-  assert.match(menu,/Acheteur · Actif/);
-  assert.match(menu,/admin: "ADM"/);
-  assert.match(menu,/courier: "Livreur"/);
   assert.match(account,/Acheteur · Actif/);
+  assert.match(account,/Livreur/);
+  assert.match(account,/"ADM"/);
+  assert.match(account,/Équipe/);
   assert.match(commerce,/select staff_role from public\.staff_members/);
   assert.match(commerce,/courier_active/);
 });
@@ -370,7 +370,8 @@ test("P5: account holders can upload and save only their own profile photo", asy
   assert.match(storage, /profiles\/" \+ userId/);
   assert.match(account, /uploadProfilePhoto/);
   assert.match(account, /getProfilePhotoUploadUrl/);
-  assert.match(menu, /account-menu-avatar/);
+  assert.match(menu, /UserRound/);
+  assert.doesNotMatch(menu, /account-menu-avatar|avatarUrl|getMyProfile|<img/);
 });
 
 test("P5: administrator navigation exposes dedicated tabs instead of one long settings page", async () => {
