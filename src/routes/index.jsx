@@ -38,7 +38,7 @@ function formatPrice(value) {
 function HomePage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [coverUrl, setCoverUrl] = useState("/images/lama-market-cover.webp");
+  const [coverUrl, setCoverUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cartNotice, setCartNotice] = useState("");
@@ -53,7 +53,7 @@ function HomePage() {
       const [result, appearance] = await Promise.all([getCatalog(), getStorefrontSettings()]);
       setProducts(result.products ?? []);
       setCategories(result.categories ?? []);
-      setCoverUrl(appearance.heroCoverUrl || "/images/lama-market-cover.webp");
+      setCoverUrl(appearance.heroCoverUrl || "");
     } catch (loadError) {
       setError(loadError?.message || "Impossible de charger le catalogue pour le moment.");
       setProducts([]);
@@ -116,14 +116,24 @@ function HomePage() {
           <div className="hero-trust"><span><ShieldCheck size={16} /> Sélection de produits</span><span><Clock3 size={16} /> Catalogue actualisé</span></div>
         </div>
         <div className="hero-art hero-cover-art">
-          <img
-            className="hero-cover-image"
-            src={coverUrl}
-            alt="Une cliente découvre les produits et les rayons de Lama Market"
-            width="384"
-            height="384"
-            fetchPriority="high"
-          />
+          {coverUrl ? (
+            <img
+              className="hero-cover-image"
+              src={coverUrl}
+              alt="Une cliente découvre les produits et les rayons de Lama Market"
+              width="384"
+              height="384"
+              fetchPriority="high"
+              onError={() => setCoverUrl("")}
+            />
+          ) : (
+            <div className="grid h-full w-full place-items-center rounded-3xl bg-[#edf3e6] text-[#176b45]" aria-label="Couverture non configurée">
+              <div className="grid justify-items-center gap-3">
+                <ShoppingBasket size={48} strokeWidth={1.4} aria-hidden="true" />
+                <span className="text-sm font-semibold">Lama Market</span>
+              </div>
+            </div>
+          )}
           <span className="hero-image-tag">Lama Market · Qualité, variété au meilleur prix</span>
         </div>
       </section>
