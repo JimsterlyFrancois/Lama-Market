@@ -15,50 +15,46 @@ export const authClient = authUrl
 
 let accessTokenRequest = null;
 
-function getSessionJwt(session) {
-  const token = session?.data?.session?.token || session?.data?.session?.access_token;
-  return typeof token === "string" && token.trim() ? token : null;
-}
-
-async function readFreshSession() {
-  const result = await authClient.getSession({
-    fetchOptions: { headers: { "X-Force-Fetch": "true" } },
-  });
-  if (result.error) {
-    throw new Error(result.error.message || "Impossible de vérifier votre session Neon.");
-  }
-  if (!result.data?.user || !result.data?.session) {
-    throw new Error("Session expirée. Reconnectez-vous.");
-  }
-  return result;
-}
-
 async function requestAccessToken() {
-  // Managed Better Auth includes the signed JWT in the fresh session.
-  // Prefer it; keep token() as a compatibility fallback for SDK versions
-  // that return the JWT through the dedicated endpoint instead.
-  let session = await readFreshSession();
-  let token = getSessionJwt(session);
-  if (token) return token;
-
-  let tokenResult = await authClient.token();
-  if (!tokenResult.error && typeof tokenResult.data?.token === "string" && tokenResult.data.token) {
+  // Neon Managed Auth issues a short-lived JWT through token(). The
+  // Better Auth session.token field is an opaque cookie identifier, not a JWT.
+  let tokenResult;
+  try {
+    tokenResult = await authClient.token();
+  } catch {
+    tokenResult = null;
+  }
+  if (!tokenResult?.error && typeof tokenResult?.data?.token === "string" && tokenResult.data.token) {
     return tokenResult.data.token;
   }
 
-  // One controlled retry handles sign-in/session refresh races.
-  session = await readFreshSession();
-  token = getSessionJwt(session);
-  if (token) return token;
+  // Check the persistent browser session before telling the user to sign in again.
+  let sessionResult;
+  try {
+    sessionResult = await authClient.getSession();
+  } catch (error) {
+    throw new Error(error?.message || "Impossible de vérifier votre connexion pour le moment.");
+  }
+  if (sessionResult?.error) {
+    throw new Error(sessionResult.error.message || "Impossible de vérifier votre connexion pour le moment.");
+  }
+  if (!sessionResult?.data?.user || !sessionResult?.data?.session) {
+    throw new Error("Votre connexion n'est plus active. Reconnectez-vous pour continuer.");
+  }
 
-  tokenResult = await authClient.token();
+  // A brief retry covers token/session propagation immediately after sign-in.
+  try {
+    tokenResult = await authClient.token();
+  } catch (error) {
+    throw new Error(error?.message || "Impossible de renouveler votre jeton de connexion.");
+  }
   if (!tokenResult.error && typeof tokenResult.data?.token === "string" && tokenResult.data.token) {
     return tokenResult.data.token;
   }
 
   throw new Error(
     tokenResult.error?.message ||
-    "Votre session Neon est active, mais aucun jeton JWT n'a été fourni. Vérifiez la configuration Neon Auth.",
+    "Votre connexion est active, mais le service n'a pas fourni de jeton. Réessayez.",
   );
 }
 
