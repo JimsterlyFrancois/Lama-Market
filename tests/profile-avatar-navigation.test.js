@@ -12,7 +12,7 @@ test("the signed-in profile photo replaces the account control and opens the pro
   assert.match(home, /<AccountMenu compact \/>/);
   assert.match(menu, /to="\/compte"/);
   assert.match(menu, /aria-label="Ouvrir mon profil"/);
-  assert.match(menu, /profile\?\.profile\?\.image \|\| result\?\.user\?\.image \|\| current\.image/);
+  assert.match(menu, /result\?\.profile\?\.image \|\| result\?\.user\?\.image \|\| current\.image/);
   assert.match(menu, /onError=\{\(\) => setAvatarUrl\("\")\}/);
   assert.doesNotMatch(menu, /aria-haspopup="menu"|role="menu"|setOpen/);
   assert.match(css, /\.account-avatar-link \.account-menu-avatar/);
