@@ -196,7 +196,7 @@ test("P2: login and the professional profile entry are visible and staff access 
   const workspace = await read("../src/routes/espace.jsx");
   assert.match(header,/Connexion/);
   assert.match(menu,/UserRound/);
-  assert.match(menu,/to="\\/compte"/);
+  assert.match(menu,/to="\/compte"/);
   assert.match(menu,/aria-label="Ouvrir mon profil"/);
   assert.doesNotMatch(menu,/aria-haspopup="menu"|role="menu"/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
