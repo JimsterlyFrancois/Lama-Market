@@ -401,3 +401,17 @@ test("P5: administrators can search commercially usable Openverse images by prod
   assert.match(admin, /Sélectionner/);
   assert.match(admin, /imageAttribution/);
 });
+
+
+test("staff report downloads are generated server-side and scoped to each staff role", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const staff = await read("../src/routes/equipe.jsx");
+  assert.match(commerce, /export const getStaffReport\s*=/);
+  assert.match(commerce, /const staff = await requireStoreStaff\(data\.token\)/);
+  assert.match(commerce, /\["admin", "manager", "cashier", "fulfillment"\]/);
+  assert.match(commerce, /\["admin", "manager", "cashier"\]/);
+  assert.match(commerce, /\["admin", "manager", "inventory"\]/);
+  assert.match(staff, /getStaffReport/);
+  assert.match(staff, /Télécharger mon rapport/);
+  assert.match(staff, /text\/csv;charset=utf-8/);
+});

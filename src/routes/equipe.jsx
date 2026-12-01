@@ -4,7 +4,7 @@ import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
 import StaffNav from "../components/staff/StaffNav";
 import {
-  getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
+  getStaffWorkspace, getStaffReport, adminListStaff, adminAddStaff, adminUpdateStaff,
   staffUpdateOrderStatus, staffAdjustStock,
 } from "../lib/commerce";
 
@@ -35,6 +35,7 @@ function StaffPage() {
   const [team, setTeam] = useState([]);
   const [notice, setNotice] = useState("Chargement de votre espace...");
   const [busy, setBusy] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
   const [employee, setEmployee] = useState({ email: "", displayName: "", phone: "", staffRole: "cashier" });
 
   async function load() {
@@ -70,6 +71,35 @@ function StaffPage() {
     setEmployee({ email: "", displayName: "", phone: "", staffRole: "cashier" });
   }
 
+  async function downloadReport() {
+    setReportBusy(true);
+    setNotice("");
+    try {
+      const token = await getAccessToken();
+      const report = await getStaffReport({ data: { token } });
+      const rows = [["Rubrique", "Date", "Référence", "Détail", "Quantité / stock", "Montant HTG", "Statut"]];
+      const date = value => value ? new Date(value).toLocaleString("fr-HT") : "";
+      for (const item of report.orders || []) rows.push(["Commandes", date(item.created_at), item.order_number, "Commande", "", item.total, [item.status, item.payment_status, item.delivery_status].filter(Boolean).join(" / ")]);
+      for (const item of report.payments || []) rows.push(["Paiements", date(item.created_at), item.order_number, [item.method, item.external_reference].filter(Boolean).join(" · "), "", item.amount, item.status]);
+      for (const item of report.products || []) rows.push(["Inventaire", "", item.sku || "", item.name + (item.category ? " · " + item.category : ""), item.stock + " (seuil " + item.low_stock_threshold + ")", "", item.is_active ? "Actif" : "Inactif"]);
+      for (const item of report.stockMovements || []) rows.push(["Mouvements de stock", date(item.created_at), "", item.product_name + " · " + item.movement_type + (item.note ? " · " + item.note : ""), item.quantity_delta, "", ""]);
+      const csv = "\uFEFF" + rows.map(row => row.map(value => '"' + String(value ?? "").replaceAll('"', '""') + '"').join(";")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "lama-market-rapport-" + report.role + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice("Votre rapport a été téléchargé.");
+    } catch (error) {
+      setNotice(error.message || "Impossible de télécharger le rapport.");
+    } finally {
+      setReportBusy(false);
+    }
+  }
+
   const role = workspace?.staffRole;
   const canHandleOrders = ["admin", "manager", "cashier", "fulfillment"].includes(role);
   const canAdvanceOrders = ["admin", "manager", "fulfillment"].includes(role);
@@ -93,6 +123,12 @@ function StaffPage() {
         {notice && <div className="form-message admin-notice" role="status">{notice}</div>}
         {workspace && <StaffNav access={{level: role}} />}
         {workspace && <>
+          <section className="commerce-panel staff-report-download">
+            <div className="staff-section-heading">
+              <div><span className="section-kicker">DOCUMENT DE SUIVI</span><h2>Rapport de mon activité</h2><p className="muted-note">Données accessibles selon votre responsabilité, sur les 90 derniers jours.</p></div>
+              <button className="account-submit staff-action" type="button" disabled={reportBusy} onClick={downloadReport}>{reportBusy ? "Préparation…" : "Télécharger mon rapport"}</button>
+            </div>
+          </section>
           <div className="admin-stat-grid">
             <Stat label="Commandes à traiter" value={workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />
             <Stat label="Produits suivis" value={workspace.products.length} />
