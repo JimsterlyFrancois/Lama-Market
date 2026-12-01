@@ -3,8 +3,8 @@ import ProductDetailDialog from "../components/site/ProductDetailDialog";
 import AccountMenu from "../components/site/AccountMenu";
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3,
-  ChevronRight, SlidersHorizontal, PackageSearch, RefreshCw, ImageOff,
+  Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3, Wifi, WifiOff,
+  ChevronRight, SlidersHorizontal, PackageSearch, ImageOff,
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
@@ -40,7 +40,8 @@ function HomePage() {
   const [categories, setCategories] = useState([]);
   const [coverUrl, setCoverUrl] = useState("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
   const [cartNotice, setCartNotice] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("tous");
@@ -48,23 +49,50 @@ function HomePage() {
 
   async function loadProducts() {
     setLoading(true);
-    setError("");
+    setError(false);
     try {
-      const [result, appearance] = await Promise.all([getCatalog(), getStorefrontSettings()]);
+      const [result, appearance] = await Promise.all([
+        getCatalog(),
+        getStorefrontSettings().catch(() => ({ heroCoverUrl: "" })),
+      ]);
       setProducts(result.products ?? []);
       setCategories(result.categories ?? []);
       setCoverUrl(appearance.heroCoverUrl || "");
     } catch (loadError) {
-      setError(loadError?.message || "Impossible de charger le catalogue pour le moment.");
+      // Never expose database or infrastructure diagnostics in the public storefront.
+      setError(true);
       setProducts([]);
+      setCategories([]);
+      setCoverUrl("");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadProducts();
+    void loadProducts();
   }, []);
+
+  useEffect(() => {
+    const updateNetworkStatus = () => setIsOnline(navigator.onLine);
+    updateNetworkStatus();
+    window.addEventListener("online", updateNetworkStatus);
+    window.addEventListener("offline", updateNetworkStatus);
+    return () => {
+      window.removeEventListener("online", updateNetworkStatus);
+      window.removeEventListener("offline", updateNetworkStatus);
+    };
+  }, []);
+
+  // Retry quietly while the browser is online. Realtime changes also refresh the page data.
+  useEffect(() => {
+    if (!error || !isOnline) return undefined;
+    const retryTimer = window.setTimeout(() => {
+      void loadProducts();
+    }, 8000);
+    return () => window.clearTimeout(retryTimer);
+  }, [error, isOnline]);
+
   useRealtimeSync(loadProducts);
 
   const visibleProducts = useMemo(() => {
@@ -127,11 +155,15 @@ function HomePage() {
               onError={() => setCoverUrl("")}
             />
           ) : (
-            <div className="grid h-full w-full place-items-center rounded-3xl bg-[#edf3e6] text-[#176b45]" aria-label="Couverture non configurée">
-              <div className="grid justify-items-center gap-3">
-                <ShoppingBasket size={48} strokeWidth={1.4} aria-hidden="true" />
-                <span className="text-sm font-semibold">Lama Market</span>
+            <div className="hero-connection-state" role="status" aria-live="polite">
+              <div className="hero-connection-logo">
+                <img src="/images/lama-market-logo.svg" alt="Lama Market" />
               </div>
+              <div className="hero-connection-indicator">
+                {isOnline ? <Wifi size={19} aria-hidden="true" /> : <WifiOff size={19} aria-hidden="true" />}
+                <span>{!isOnline ? "Connectez-vous à une source Internet" : error || loading ? "Synchronisation en cours" : "Connexion Internet active"}</span>
+              </div>
+              {(loading || error) && <span className="hero-connection-spinner" aria-hidden="true" />}
             </div>
           )}
           <span className="hero-image-tag">Lama Market · Qualité, variété au meilleur prix</span>
@@ -177,14 +209,16 @@ function HomePage() {
         </div>
         </div>
 
-        {loading ? (
-          <div className="catalog-message"><span className="loader" /><strong>Chargement du catalogue...</strong></div>
-        ) : error ? (
-          <div className="catalog-message error-message">
-            <PackageSearch size={34} />
-            <strong>Catalogue en attente de connexion</strong>
-            <p>{error}</p>
-            <button className="retry-button" type="button" onClick={loadProducts}><RefreshCw size={16} /> Réessayer</button>
+        {loading || error ? (
+          <div
+            className="catalog-message catalog-sync-message"
+            role="status"
+            aria-live="polite"
+            aria-label={!isOnline ? "Connexion Internet requise" : "Synchronisation automatique en cours"}
+          >
+            <img className="catalog-sync-logo" src="/images/lama-market-logo.svg" alt="Lama Market" />
+            <span className="catalog-sync-spinner" aria-hidden="true" />
+            <span className="sr-only">{!isOnline ? "Connectez-vous à une source Internet." : "Synchronisation automatique en cours."}</span>
           </div>
         ) : visibleProducts.length === 0 ? (
           <div className="catalog-message">
