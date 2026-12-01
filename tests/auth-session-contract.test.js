@@ -27,18 +27,21 @@ test("P0: login cannot launch duplicate workspace redirects", async () => {
   assert.match(auth, /access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
 });
 
-test("P1: Lama Market supports light and dark modes and defaults to light", async () => {
+test("P1: Lama Market supports light and dark modes and remembers the selection", async () => {
   const root = await read("../src/routes/__root.jsx");
   const css = await read("../src/styles/app.css");
   assert.match(root, /data-theme="light"/);
   assert.match(root, /GlobalThemeToggle/);
   assert.match(root, /global-floating-actions/);
   assert.match(root, /localStorage\.getItem\("lama-market-theme"\)/);
-  assert.match(root, /localStorage\.setItem\("lama-market-theme"/);
-  assert.match(root, /saved === "dark"/);
+  assert.match(root, /localStorage\.setItem\("lama-market-theme", next \? "dark" : "light"\)/);
+  assert.match(root, /const preferred = saved === "dark"/);
   assert.doesNotMatch(root, /prefers-color-scheme/);
-  assert.match(root, /aria-label=\{dark \? "Activer le mode clair" : "Activer le mode sombre"\}/);
+  assert.match(root, /dataset\.theme = next \? "dark" : "light"/);
+  assert.match(root, /<Moon/);
+  assert.match(root, /<Sun/);
+  assert.match(root, /aria-pressed=\{dark\}/);
   assert.match(css, /\.global-theme-toggle/);
   assert.match(css, /html\[data-theme="dark"\] body/);
   assert.match(css, /html\[data-theme="dark"\] \.commerce-page/);
-});
+});;
