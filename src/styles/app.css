@@ -281,7 +281,6 @@ html[data-theme="dark"] .product-image-result>img{background:#24382a}
 .profile-avatar-copy p{margin:0 0 6px}
 .profile-avatar-upload{width:max-content;position:relative;overflow:hidden;gap:8px;cursor:pointer}
 .profile-avatar-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.account-menu-avatar{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover}
 html[data-theme="dark"] .profile-avatar-preview{background:#24382a;border-color:#45604c;color:#d9eadb}
 @media(max-width:640px){
  .admin-tabs{margin:6px -14px 16px;padding:4px 14px 12px}
