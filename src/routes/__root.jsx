@@ -34,7 +34,7 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   return (
-    <html lang="fr">
+    <html lang="fr" data-theme="light">
       <head>
         <HeadContent />
       </head>
@@ -55,10 +55,7 @@ function GlobalThemeToggle() {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("lama-market-theme");
-      const preferred =
-        saved === "dark" ||
-        (saved !== "light" &&
-          window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+      const preferred = saved === "dark";
       setDark(Boolean(preferred));
       document.documentElement.dataset.theme = preferred ? "dark" : "light";
     } catch {
