@@ -54,14 +54,15 @@ test("product visualisation replaces failed remote images with an offline-safe p
   assert.match(route, /onError=\{\(\) => setImageUnavailable\(true\)\}/);
 });
 
-test("signed-in header uses the uploaded profile picture and profile route accepts a photo", async () => {
+test("the header uses an account icon while the profile page can still save a photo", async () => {
   const route = await read("../src/routes/index.jsx");
   const menu = await read("../src/components/site/AccountMenu.jsx");
   const profile = await read("../src/routes/compte.jsx");
   assert.match(route, /<AccountMenu compact \/>/);
-  assert.match(menu, /result\?\.profile\?\.image \|\| result\?\.user\?\.image \|\| current\.image/);
-  assert.match(menu, /onError=\{\(\) => setAvatarUrl\(""\)\}/);
+  assert.match(menu, /UserRound/);
+  assert.ok(menu.includes('to={authenticated ? "/compte" : "/auth"}'));
+  assert.doesNotMatch(menu, /avatarUrl|getMyProfile|<img|account-menu-avatar/);
   assert.match(profile, /getProfilePhotoUploadUrl/);
   assert.match(profile, /accept="image\/jpeg,image\/png,image\/webp"/);
   assert.match(profile, /avatarUrl:signed\.publicUrl/);
-});
+});;
