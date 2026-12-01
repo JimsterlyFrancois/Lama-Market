@@ -14,6 +14,7 @@ test("Neon Realtime is configured through the official SDK", async () => {
   assert.match(server, /NEON_REALTIME_SECRET/);
   assert.match(hook, /createRealtimeClient/);
   assert.match(hook, /subscription\.renew/);
+  assert.match(hook, /!import\.meta\.env\.VITE_NEON_REALTIME_URL/);
 });
 
 test("Realtime change feed scopes private rows to the verified user or authorized staff", async () => {
