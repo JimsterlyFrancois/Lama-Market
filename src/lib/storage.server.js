@@ -64,14 +64,17 @@ export async function createProfilePhotoUpload({ userId, contentType, size }) {
 function safeOpenverseImageUrl(value) {
   try {
     const url = new URL(String(value || ""));
-    const host = url.hostname.toLowerCase();
+    const rawHost = url.hostname.toLowerCase();
+    // Node keeps brackets around IPv6 literals in URL.hostname. Reject IPv6 literals entirely:
+    // trusted image CDNs use DNS hostnames, and this avoids ULA, loopback and link-local bypasses.
+    const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
     if (url.protocol !== "https:" || url.username || url.password) return "";
+    if (host.includes(":")) return "";
     if (
-      host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
       /^0\./.test(host) || /^10\./.test(host) || /^127\./.test(host) ||
       /^169\.254\./.test(host) || /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      host === "[::1]" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
     ) return "";
     return url.toString();
   } catch {
@@ -111,13 +114,31 @@ async function fetchOpenverseImage(candidateUrl) {
     if (!extension) return null;
     const declaredSize = Number(response.headers.get("content-length") || 0);
     if (declaredSize > 5 * 1024 * 1024) return null;
-    let bytes;
+    const maxBytes = 5 * 1024 * 1024;
+    const reader = response.body?.getReader();
+    if (!reader) return null;
+    const buffer = Buffer.allocUnsafe(maxBytes);
+    let totalBytes = 0;
     try {
-      bytes = Buffer.from(await response.arrayBuffer());
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value?.byteLength) continue;
+        if (totalBytes + value.byteLength > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        buffer.set(value, totalBytes);
+        totalBytes += value.byteLength;
+      }
     } catch {
+      await reader.cancel().catch(() => {});
       return null;
+    } finally {
+      reader.releaseLock();
     }
-    if (!bytes.length || bytes.length > 5 * 1024 * 1024) return null;
+    if (!totalBytes) return null;
+    const bytes = buffer.subarray(0, totalBytes);
     return { bytes, contentType, extension };
   }
   return null;
