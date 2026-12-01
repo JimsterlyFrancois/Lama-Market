@@ -271,13 +271,22 @@ function AdminPage(){
       <div className="form-two"><label>Code produit / code-barres<input value={productCode} onChange={e=>setProductCode(e.target.value)} placeholder="EAN, UPC ou QR"/></label><button type="button" className="account-submit" disabled={busy||codeLookupBusy||!productCode.trim()} onClick={()=>lookupProductCode(productCode)}>{codeLookupBusy?"Recherche…":"Rechercher ce code"}</button></div>
       <div className="form-two"><label>Nom du produit<input required value={product.name} onChange={e=>{setProduct({...product,name:e.target.value});setImageSearchResults([]);}}/></label>
        <label>Catégorie<select required value={product.category} onChange={e=>setProduct({...product,category:e.target.value})}><option value="">Choisir une catégorie</option>{categories.filter(c=>c.is_active).map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label></div>
-      <div className="product-image-search-toolbar">
-       <div><strong>Vous n'avez pas de photo du produit ?</strong><small>Recherchez une image correspondant au nom. Les résultats proposés sont filtrés pour l'usage commercial et la modification.</small></div>
-       <button type="button" className="account-submit" disabled={imageSearchBusy||busy||product.name.trim().length<2} onClick={searchImages}>{imageSearchBusy?"Recherche…":"Rechercher une image"}</button>
-      </div>
+       <div className="product-image-search-toolbar">
+        <div><strong>Vous n'avez pas de photo du produit ?</strong><small>Recherchez une image sous licence adaptée à un usage commercial. L'original est utilisé en secours si l'aperçu ne répond pas.</small></div>
+        <button type="button" className="account-submit" disabled={imageSearchBusy||busy||product.name.trim().length<2} onClick={searchImages}>{imageSearchBusy?"Recherche…":"Rechercher une image libre"}</button>
+       </div>
+       <div className="product-image-inspiration">
+        <div><strong>Inspiration Pinterest</strong><small>Explorez des présentations plus professionnelles pour vos fiches produit et votre boutique.</small></div>
+        <div className="product-image-inspiration-links">
+         <a href={`https://www.pinterest.com/search/pins/?q=${encodeURIComponent((product.name||"product") + " professional product photography")}`} target="_blank" rel="noopener noreferrer">Photos produit</a>
+         <a href="https://www.pinterest.com/search/pins/?q=ecommerce%20product%20photography%20neutral%20background" target="_blank" rel="noopener noreferrer">Style e-commerce</a>
+         <a href="https://www.pinterest.com/search/pins/?q=minimal%20luxury%20boutique%20product%20display" target="_blank" rel="noopener noreferrer">Boutique premium</a>
+        </div>
+        <small className="product-image-inspiration-note">Pinterest sert d'inspiration : les images d'un Pin peuvent être protégées. Pour publier un produit, utilisez une photo autorisée par son propriétaire ou une image dont la licence permet l'usage commercial.</small>
+       </div>
       {imageSearchResults.length>0&&<div className="product-image-results" aria-label="Images trouvées">
        {imageSearchResults.map(image=><article className="product-image-result" key={image.id}>
-        <img src={image.thumbnail} alt={image.title} loading="lazy"/>
+        <img src={image.thumbnail} data-fallback={image.sourceImageUrl||""} onError={event=>{const element=event.currentTarget;const fallback=element.dataset.fallback;if(fallback&&element.src!==fallback){element.src=fallback;}else{element.style.visibility="hidden";}}} alt={image.title} loading="lazy"/>
         <div className="product-image-result-info"><strong>{image.title}</strong><small>{image.creator} · {image.license.toUpperCase()} {image.licenseVersion}</small>
          {image.sourceUrl&&<a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Voir la source originale</a>}
         </div>

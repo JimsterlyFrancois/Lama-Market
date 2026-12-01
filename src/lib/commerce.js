@@ -566,6 +566,15 @@ export const getProductImageUploadUrl = createServerFn({ method: "POST" }).valid
   return storage.createProductUpload({ contentType: data.contentType, size: Number(data.size) });
 });
 
+function safeOpenverseThumbnail(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 export const searchProductImages = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const query = clean(data.query, 160);
@@ -583,7 +592,8 @@ export const searchProductImages = createServerFn({ method: "GET" }).validator((
   const payload = await response.json().catch(() => null);
   const results = (payload?.results || []).filter((item) => /^[0-9a-f-]{36}$/i.test(String(item.id || ""))).map((item) => ({
     id: item.id, title: clean(item.title || "Image sans titre", 180),
-    thumbnail: "https://api.openverse.org/v1/images/" + encodeURIComponent(item.id) + "/thumb/",
+    thumbnail: safeOpenverseThumbnail(item.thumbnail) || safeOpenverseThumbnail(item.url) || ("https://api.openverse.org/v1/images/" + encodeURIComponent(item.id) + "/thumb/"),
+    sourceImageUrl: safeOpenverseThumbnail(item.url) || null,
     creator: clean(item.creator || "Auteur non renseigné", 120), creatorUrl: item.creator_url || null,
     license: clean(item.license || "Licence non renseignée", 30), licenseVersion: clean(item.license_version || "", 20),
     licenseUrl: item.license_url || null, sourceUrl: item.foreign_landing_url || null,

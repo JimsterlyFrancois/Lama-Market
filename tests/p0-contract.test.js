@@ -386,18 +386,30 @@ test("P5: administrator navigation exposes dedicated tabs instead of one long se
   assert.match(css, /commerce-page \[hidden\]/);
 });
 
-test("P5: administrators can search commercially usable Openverse images by product name and import a selected image", async () => {
+test("P5: admin image search uses Openverse thumbnails with original-file fallback and Pinterest business inspiration", async () => {
   const commerce = await read("../src/lib/commerce.js");
   const storage = await read("../src/lib/storage.server.js");
   const admin = await read("../src/routes/admin.jsx");
   assert.match(commerce, /export const searchProductImages/);
   assert.match(commerce, /license_type", "commercial,modification"/);
-  assert.match(commerce, /api\.openverse\.org\/v1\/images\/" \+ encodeURIComponent\(item\.id\) \+ "\/thumb/);
+  assert.match(commerce, /safeOpenverseThumbnail\(item\.thumbnail\)/);
+  assert.match(commerce, /sourceImageUrl/);
   assert.match(commerce, /export const adminImportProductImage/);
-  assert.match(storage, /api\.openverse\.org\/v1\/images/);
+  assert.match(storage, /detail\.thumbnail/);
+  assert.match(storage, /detail\.url/);
+  assert.match(storage, /full_size=true/);
+  assert.match(storage, /fetchOpenverseImage/);
+  assert.match(storage, /rawHost\.startsWith\("\["\)/);
+  assert.match(storage, /host\.includes\(":"\)/);
+  assert.match(storage, /response\.body\?\.getReader\(\)/);
+  assert.match(storage, /reader\.cancel\(\)/);
+  assert.doesNotMatch(storage, /response\.arrayBuffer\(\)/);
   assert.match(storage, /permittedLicenses/);
   assert.match(storage, /products\/openverse-/);
-  assert.match(admin, /Rechercher une image/);
+  assert.match(admin, /Rechercher une image libre/);
+  assert.match(admin, /pinterest\.com\/search\/pins/);
+  assert.match(admin, /Inspiration Pinterest/);
+  assert.match(admin, /data-fallback/);
   assert.match(admin, /Sélectionner/);
   assert.match(admin, /imageAttribution/);
 });
