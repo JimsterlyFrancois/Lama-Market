@@ -39,7 +39,7 @@ function AuthPage(){
  function errorMessage(result,fallback){if(result?.error)throw new Error(result.error.message||fallback);}
  async function submit(event){
   event.preventDefault();setMessage("");
-  if(!authClient){setMessage("L'authentification Neon n'est pas configurée.");return;}
+  if(!authClient){setMessage("Le service de connexion est momentanément indisponible. Réessayez dans un instant.");return;}
   setPending(true);
   try{
    if(mode==="signup"){
@@ -49,7 +49,7 @@ function AuthPage(){
     return;
    }
    if(mode==="signin"){
-    const result=await authClient.signIn.email({email:email.trim(),password});
+    const result=await authClient.signIn.email({email:email.trim(),password,rememberMe:true});
     if(result.error){
      if(emailNotVerified.test(result.error.message||"")){
       const sent=await emailOtp.sendVerificationOtp(email.trim(),"email-verification");
@@ -86,7 +86,7 @@ function AuthPage(){
     errorMessage(result,"Code de vérification invalide ou expiré.");
     const session=await authClient.getSession();
     if(!session.data?.user&&password){
-     const signed=await authClient.signIn.email({email:email.trim(),password});
+     const signed=await authClient.signIn.email({email:email.trim(),password,rememberMe:true});
      errorMessage(signed,"Adresse vérifiée. Connectez-vous avec votre mot de passe.");
     }
     await openWorkspace();
