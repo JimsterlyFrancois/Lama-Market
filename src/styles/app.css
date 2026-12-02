@@ -699,3 +699,35 @@ html[data-theme="dark"] .product-image-inspiration-links a{background:#24382a;bo
 .field-courier-map{display:block;width:100%;height:390px;border:0;border-radius:11px;background:var(--surface,#fff)}
 .field-courier-detail>a{display:inline-flex;margin-top:4px;font-size:11px;font-weight:800;color:var(--green,#176b45);text-decoration:underline}
 @media(max-width:760px){.field-courier-layout{grid-template-columns:1fr}.field-courier-list{grid-template-columns:1fr}.field-courier-map{height:320px}}
+
+
+/* Daily GPS archives and official store location */
+.store-location-admin-map{display:block;width:min(100%,560px);height:230px;border:1px solid #dce5dd;border-radius:14px;margin:12px 0 16px;background:#f5f8f4}
+.daily-route-report{padding:16px 0;border-top:1px solid #edf0eb;display:grid;gap:8px}
+.daily-route-report>.staff-section-heading{margin-bottom:0;align-items:center}
+.daily-route-report>.staff-section-heading>div{display:grid;gap:5px;min-width:0}
+.daily-route-report>.staff-section-heading strong{font-size:13px;color:#244a34}
+.daily-route-report>small{font-size:10px;color:#738278;overflow-wrap:anywhere}
+.delivery-route-pdf-list{padding-left:14px;border-left:2px solid #e7ece4}
+.store-directions-action{display:grid;justify-items:start;gap:7px;margin-top:14px}
+.store-directions-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 16px;border:1px solid #c9d9c9;border-radius:999px;background:#fff;color:#176b45;font-size:12px;font-weight:800;cursor:pointer;transition:transform .18s,border-color .18s,background .18s}
+.store-directions-button:hover:not(:disabled){transform:translateY(-1px);border-color:#176b45;background:#f2f8f1}
+.store-directions-button:disabled{opacity:.55;cursor:not-allowed}
+.store-directions-button:focus-visible{outline:3px solid #8bad4e;outline-offset:3px}
+.store-directions-action>small{font-size:10px;line-height:1.5;color:#718176}
+.store-directions-message{margin:0!important;color:#9a5944!important;font-size:11px!important;line-height:1.5}
+.store-directions-action .store-directions-privacy{color:#89958b}
+@media(max-width:640px){
+ .daily-route-report>.staff-section-heading{align-items:flex-start;flex-direction:column}
+ .store-directions-action{width:100%}
+ .store-directions-button{width:100%}
+ .store-location-admin-map{height:200px}
+}
+html[data-theme="dark"] .store-location-admin-map{border-color:#344b39;background:#101914}
+html[data-theme="dark"] .daily-route-report{border-color:#2b4031}
+html[data-theme="dark"] .daily-route-report>.staff-section-heading strong{color:#e3efe5}
+html[data-theme="dark"] .daily-route-report>small{color:#a0b2a4}
+html[data-theme="dark"] .delivery-route-pdf-list{border-color:#344b39}
+html[data-theme="dark"] .store-directions-button{background:#203429;color:#d7ebd8;border-color:#45604c}
+html[data-theme="dark"] .store-directions-button:hover:not(:disabled){background:#263b2d;border-color:#b4d47a}
+html[data-theme="dark"] .store-directions-action>small{color:#a0b2a4}
