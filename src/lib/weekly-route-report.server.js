@@ -83,7 +83,7 @@ async function renderRoutePdf({ periodStart, periodEnd, points, events }) {
   document.fontSize(8).fillColor("#444444")
     .text("Méthode : les points sont enregistrés par le serveur à la réception des positions du téléphone du livreur. Leur fréquence dépend de l'autorisation GPS, de l'activité de l'application et de la connexion réseau. Une interruption peut laisser un intervalle sans point enregistré. Ce rapport ne prétend pas reconstituer les déplacements sur ces intervalles.");
   document.moveDown(0.4);
-  document.text("Intégrité : chaque point contient une empreinte SHA-256 liée à l'empreinte du point précédent pour cette livraison. Les écritures historiques sont protégées par une règle append-only en base. Cette chaîne rend les modifications détectables, mais ne constitue pas à elle seule une certification ou une garantie d'admissibilité judiciaire.");
+  document.text("Intégrité : chaque point contient une empreinte SHA-256 liée à l'empreinte précédente. Calcul : SHA-256(empreinte précédente ou LAMA-MARKET-ROUTE-V1 + saut de ligne + JSON exact des données affichées). Les écritures historiques sont protégées par une règle append-only en base. Cette chaîne rend les modifications détectables, mais ne constitue pas à elle seule une certification ou une garantie d'admissibilité judiciaire.");
   document.moveDown(0.6);
 
   if (!grouped.size) {
@@ -99,6 +99,7 @@ async function renderRoutePdf({ periodStart, periodEnd, points, events }) {
     document.font("Helvetica").fontSize(9)
       .text("Livreur : " + cleanPdfText(first.courier_name))
       .text("Identifiant de livraison : " + deliveryId)
+      .text("Identifiant du livreur : " + first.courier_id)
       .text("Statut actuel : " + cleanPdfText(first.delivery_status))
       .text("Points enregistrés : " + routePoints.length)
       .text("Premier point : " + localDateTime(first.recorded_at) + " (heure d'Haïti)")
@@ -145,13 +146,24 @@ async function renderRoutePdf({ periodStart, periodEnd, points, events }) {
       if (document.y + requiredHeight > document.page.height - document.page.margins.bottom) document.addPage();
       document.font("Helvetica-Bold").fontSize(8).fillColor("#171717")
         .text("Point " + (i + 1) + " - " + localDateTime(point.recorded_at) + " (heure d'Haïti)");
+      const canonical = JSON.stringify({
+        deliveryId: point.delivery_id,
+        courierId: point.courier_id,
+        recordedAt: new Date(point.recorded_at).toISOString(),
+        latitude: Number(point.latitude),
+        longitude: Number(point.longitude),
+        accuracy: point.accuracy_m == null ? null : Number(point.accuracy_m),
+        heading: point.heading_deg == null ? null : Number(point.heading_deg),
+        speed: point.speed_mps == null ? null : Number(point.speed_mps),
+      });
       document.font("Helvetica").fontSize(8).fillColor("#252525")
         .text("UTC : " + new Date(point.recorded_at).toISOString())
-        .text("Latitude : " + Number(point.latitude).toFixed(6) + " | Longitude : " + Number(point.longitude).toFixed(6) +
-          " | Précision : " + (point.accuracy_m == null ? "non fournie" : Number(point.accuracy_m).toFixed(1) + " m"))
-        .text("Vitesse : " + (point.speed_mps == null ? "non fournie" : Number(point.speed_mps).toFixed(2) + " m/s") +
-          " | Cap : " + (point.heading_deg == null ? "non fourni" : Number(point.heading_deg).toFixed(1) + "°"))
-        .text("SHA-256 du point : " + point.record_hash, { width: 510 })
+        .text("Latitude : " + String(Number(point.latitude)) + " | Longitude : " + String(Number(point.longitude)) +
+          " | Précision : " + (point.accuracy_m == null ? "non fournie" : String(Number(point.accuracy_m)) + " m"))
+        .text("Vitesse : " + (point.speed_mps == null ? "non fournie" : String(Number(point.speed_mps)) + " m/s") +
+          " | Cap : " + (point.heading_deg == null ? "non fourni" : String(Number(point.heading_deg)) + "°"))
+        .fontSize(6.5).text("JSON exact utilisé pour l'empreinte : " + canonical, { width: 510 })
+        .fontSize(8).text("SHA-256 du point : " + point.record_hash, { width: 510 })
         .text("Empreinte précédente : " + (point.previous_hash || "Aucune - premier point"), { width: 510 });
       document.moveDown(0.4);
     }
