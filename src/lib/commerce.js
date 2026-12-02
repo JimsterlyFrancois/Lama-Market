@@ -594,7 +594,11 @@ export const getAdminFieldCouriers = createServerFn({ method: "GET" }).validator
        where d.status='in_transit' and d.courier_id is not null
      ),
      latest_location as (
-       select distinct on (l.courier_id) l.courier_id,l.latitude,l.longitude,l.accuracy_m,l.recorded_at
+       select distinct on (l.courier_id) l.courier_id,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.latitude end latitude,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.longitude end longitude,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.accuracy_m end accuracy_m,
+         l.recorded_at
        from public.delivery_live_locations l
        join active_deliveries a on a.id=l.delivery_id
        order by l.courier_id,l.recorded_at desc
