@@ -127,7 +127,7 @@ function Delivery({item,busy,onUpdate}){
     {item.status==="failed"&&<option value="returned">Retour à la boutique</option>}
     {["in_transit","preparing"].includes(item.status)&&<option value="delivered">Livrée</option>}
    </select></label>
-   {status==="in_transit"&&item.status!=="in_transit"&&<p className="muted-note">La géolocalisation GPS est obligatoire pour démarrer. La position est transmise à l'administration pendant cette livraison uniquement, puis supprimée à sa clôture.</p>}
+   {status==="in_transit"&&item.status!=="in_transit"&&<p className="muted-note">La géolocalisation GPS est obligatoire pour démarrer. Les positions horodatées sont archivées pendant la livraison dans un historique réservé à l'administration. Le suivi en direct s'arrête à la clôture, mais les points déjà enregistrés restent dans les rapports hebdomadaires.</p>}
    {status==="delivered"&&<label>Nom de la personne ayant reçu la commande<input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Nom du réceptionnaire"/></label>}
    {status==="failed"&&<label>Raison de l'échec<input required value={failureReason} onChange={e=>setFailureReason(e.target.value)} placeholder="Destinataire absent, adresse incorrecte..."/></label>}
    {(status==="failed"||status==="returned")&&<label>Note pour l'administration<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Décrivez la situation"/></label>}
