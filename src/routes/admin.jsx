@@ -8,6 +8,7 @@ import {
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
  adminUpdateProduct,adminArchiveProduct,getStorefrontSettings,getCoverImageUploadUrl,saveStorefrontCover,
  adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,getAdminFieldCouriers,
+ adminListWeeklyRouteReports,adminGetWeeklyRouteReportDownloadUrl,
  adminListStaff,adminAddStaff,adminUpdateStaff,
  adminListCoupons,adminUpsertCoupon,adminArchiveCoupon,adminAddProductImage,
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
@@ -56,6 +57,7 @@ function AdminPage(){
  const [productCode,setProductCode]=useState("");
  const [codeLookupBusy,setCodeLookupBusy]=useState(false);
  const [fieldCouriers,setFieldCouriers]=useState([]),[selectedFieldCourier,setSelectedFieldCourier]=useState(""),[fieldLoading,setFieldLoading]=useState(false),[fieldError,setFieldError]=useState("");
+ const [weeklyRouteReports,setWeeklyRouteReports]=useState([]),[weeklyRouteReportError,setWeeklyRouteReportError]=useState("");
 
  async function load(){
   try{
@@ -99,6 +101,29 @@ function AdminPage(){
   const timer=window.setInterval(()=>refresh(true),15000);
   return ()=>{alive=false;window.clearInterval(timer);};
  },[activeTab]);
+ useEffect(()=>{
+  if(activeTab!=="field")return undefined;
+  let alive=true;
+  (async()=>{
+   try{
+    const token=await getAccessToken();
+    const rows=await adminListWeeklyRouteReports({data:{token}});
+    if(alive){setWeeklyRouteReports(rows);setWeeklyRouteReportError("");}
+   }catch(error){
+    if(alive)setWeeklyRouteReportError(error.message||"L'archive GPS n'est pas encore disponible. Vérifiez que la migration Neon est appliquée.");
+   }
+  })();
+  return ()=>{alive=false;};
+ },[activeTab]);
+ async function downloadWeeklyRouteReport(reportId){
+  try{
+   const token=await getAccessToken();
+   const result=await adminGetWeeklyRouteReportDownloadUrl({data:{token,reportId}});
+   window.location.assign(result.url);
+  }catch(error){
+   setMessage(error.message||"Impossible d'ouvrir le rapport GPS.");
+  }
+ }
  async function act(fn,payload,success="Modification enregistrée."){
   setBusy(true);setMessage("");
   try{const token=await getAccessToken();await fn({data:{token,...payload}});setMessage(success);await load();return true;}
@@ -513,6 +538,18 @@ function AdminPage(){
        </>}
       </div>
      </div>}
+     <div className="staff-section-heading"><div><span className="section-kicker">ARCHIVES DE SUIVI</span><h3>Rapports GPS hebdomadaires</h3></div><span className="staff-count">{weeklyRouteReports.length}</span></div>
+     <p className="muted-note">Chaque vendredi, un PDF récapitule les parcours horodatés des sept jours précédents. Les archives restent privées et accessibles uniquement à l'administration.</p>
+     {weeklyRouteReportError&&<div className="form-message" role="status">{weeklyRouteReportError}</div>}
+     {weeklyRouteReports.map(report=><div className="table-line" key={report.id}>
+      <span><strong>{new Date(report.period_start).toLocaleDateString("fr-HT",{timeZone:"America/Port-au-Prince"})} - {new Date(report.period_end).toLocaleDateString("fr-HT",{timeZone:"America/Port-au-Prince"})}</strong>
+       <small>{report.delivery_count} livraison(s) · {report.point_count} points GPS</small>
+       <small>SHA-256 : {report.sha256}</small>
+       <small>{report.email_status==="sent"?"E-mail envoyé à "+report.email_recipient_count+" administrateur(s)":report.email_status==="partial"?"E-mail partiellement envoyé":report.email_status==="failed"?"Échec de l'envoi e-mail":"E-mail non configuré - PDF conservé dans l'archive"}</small>
+      </span>
+      <button type="button" className="text-button" onClick={()=>downloadWeeklyRouteReport(report.id)}>Télécharger le PDF</button>
+     </div>)}
+     {!weeklyRouteReports.length&&!weeklyRouteReportError&&<p className="muted-note">Aucun rapport PDF n'a encore été créé. Le premier sera généré après l'activation de l'historique GPS.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>
