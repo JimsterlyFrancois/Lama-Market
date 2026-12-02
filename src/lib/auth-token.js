@@ -1,8 +1,8 @@
 const JWT_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
 /**
- * Accept only compact signed JWTs. Better Auth's session token is otherwise
- * an opaque session identifier and must never be sent to API routes as a JWT.
+ * Accept only compact signed JWTs. A plain Better Auth session identifier
+ * must never be sent to API routes as a bearer JWT.
  */
 export function isJwtAccessToken(value) {
   if (typeof value !== "string") return false;
@@ -16,8 +16,8 @@ export function getAccessTokenFromAuthResult(result) {
 }
 
 /**
- * Neon Auth's React adapter copies the signed set-auth-jwt response header
- * into session.token on a fresh successful session request.
+ * Neon Managed Auth exposes the signed JWT in data.session.token after
+ * getSession(). Reject non-JWT session identifiers rather than using them.
  */
 export function getAccessTokenFromSessionResult(result) {
   const token = result?.data?.session?.token;
