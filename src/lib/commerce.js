@@ -680,32 +680,85 @@ export const getAdminFieldCouriers = createServerFn({ method: "GET" }).validator
 });
 
 
-export const adminListWeeklyRouteReports = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+export const adminListDailyRouteReports = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token,["admin"]);
   const result=await (await getDb()).query(
-    "select id,period_start,period_end,sha256,delivery_count,point_count,email_status,email_recipient_count,created_at from public.weekly_delivery_route_reports order by period_end desc limit 52",
+    `select r.report_date,r.period_start,r.period_end,r.sha256,r.delivery_count,r.point_count,
+       r.route_pdf_count,r.email_status,r.email_recipient_count,r.created_at,
+       coalesce((
+         select json_agg(json_build_object(
+           'id',p.id,'delivery_id',p.delivery_id,'order_number',o.order_number,
+           'courier_name',cp.display_name,'point_count',p.point_count,'sha256',p.sha256
+         ) order by o.order_number)
+         from public.delivery_route_pdf_reports p
+         join public.deliveries d on d.id=p.delivery_id
+         join public.orders o on o.id=d.order_id
+         join public.courier_profiles cp on cp.user_id=p.courier_id
+         where p.report_date=r.report_date
+       ),'[]'::json) route_pdfs
+     from public.daily_delivery_route_reports r
+     order by r.report_date desc limit 90`,
   );
   return result.rows;
 });
 
-export const adminGetWeeklyRouteReportDownloadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+export const adminGetDailyRouteReportDownloadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token,["admin"]);
   const report=await (await getDb()).query(
-    "select storage_key from public.weekly_delivery_route_reports where id=$1",
-    [data.reportId],
+    "select storage_key from public.daily_delivery_route_reports where report_date=$1::date",
+    [data.reportDate],
   );
-  if(!report.rowCount)fail("Rapport GPS introuvable.",404);
-  const key=report.rows[0].storage_key;
-  if(!/^route-reports\/weekly-\d{4}-\d{2}-\d{2}\.pdf$/.test(key))fail("Archive GPS invalide.",403);
+  if(!report.rowCount)fail("Rapport journalier GPS introuvable.",404);
   const storage=await import("./storage.server");
-  return {url:await storage.createWeeklyRouteReportDownload({key})};
+  return {url:await storage.createRoutePdfDownload({key:report.rows[0].storage_key})};
+});
+
+export const adminGetDeliveryRoutePdfDownloadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token,["admin"]);
+  const report=await (await getDb()).query(
+    "select storage_key from public.delivery_route_pdf_reports where id=$1",
+    [data.routeReportId],
+  );
+  if(!report.rowCount)fail("Dossier individuel de parcours introuvable.",404);
+  const storage=await import("./storage.server");
+  return {url:await storage.createRoutePdfDownload({key:report.rows[0].storage_key})};
 });
 
 export const getStorefrontSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const db = await getDb();
-  const result = await db.query("select value from public.store_settings where key='hero_cover_url' limit 1");
-  const value = result.rows[0]?.value;
-  return { heroCoverUrl: typeof value === "string" ? value : value?.url ?? null };
+  const result = await (await getDb()).query(
+    "select key,value from public.store_settings where key in ('hero_cover_url','store_location')",
+  );
+  const settings = Object.fromEntries(result.rows.map((row) => [row.key,row.value]));
+  const cover = settings.hero_cover_url;
+  const savedLocation = settings.store_location;
+  const latitude = Number(savedLocation?.latitude);
+  const longitude = Number(savedLocation?.longitude);
+  const storeLocation = savedLocation &&
+    Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+    Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+      ? { label: clean(savedLocation.label || "Lama Market",120), latitude, longitude }
+      : null;
+  return {
+    heroCoverUrl: typeof cover === "string" ? cover : cover?.url ?? null,
+    storeLocation,
+  };
+});
+
+export const adminSaveStoreLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const admin = await requireRole(data.token,["admin"]);
+  const latitude = Number(data.latitude);
+  const longitude = Number(data.longitude);
+  const label = clean(data.label || "Lama Market",120);
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||
+     !Number.isFinite(longitude)||longitude < -180||longitude > 180) {
+    fail("Saisissez des coordonnées GPS valides pour la boutique.");
+  }
+  const value = JSON.stringify({label,latitude,longitude,savedAt:new Date().toISOString()});
+  await (await getDb()).query(
+    "insert into public.store_settings(key,value,updated_by,updated_at) values('store_location',$1::jsonb,$2,now()) on conflict(key) do update set value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
+    [value,admin.id],
+  );
+  return {ok:true,storeLocation:{label,latitude,longitude}};
 });
 
 export const getCoverImageUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
