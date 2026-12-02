@@ -14,6 +14,8 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   assert.match(commerce, /export const getAdminFieldCouriers/);
   assert.match(commerce, /requireRole\(data\.token,\s*\["admin"\]\)/);
   assert.match(commerce, /d\.status='in_transit'/);
+  assert.match(commerce, /interval '60 seconds'/);
+  assert.match(admin, /Dernière position ancienne/);
   assert.match(commerce, /export const updateCourierLiveLocation/);
   assert.match(commerce, /requireRole\(data\.token,\s*\["courier"\]\)/);
   assert.match(commerce, /delete from public\.delivery_live_locations where delivery_id=/);
