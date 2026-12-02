@@ -4,8 +4,8 @@
   "buildCommand": "npm run build",
   "crons": [
     {
-      "path": "/api/cron/weekly-delivery-routes",
-      "schedule": "0 13 * * 5"
+      "path": "/api/cron/daily-delivery-routes",
+      "schedule": "5 5 * * *"
     }
   ]
 }
