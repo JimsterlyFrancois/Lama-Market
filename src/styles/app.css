@@ -684,3 +684,18 @@ html[data-theme="dark"] .product-image-inspiration{background:#19271e;border-col
 html[data-theme="dark"] .product-image-inspiration>div:first-child strong{color:#d9eadb}
 html[data-theme="dark"] .product-image-inspiration-links a{background:#24382a;border-color:#45604c;color:#d9eadb}
 @media(max-width:640px){.product-image-inspiration-links{display:grid;grid-template-columns:1fr}.product-image-inspiration-links a{justify-content:center}}
+
+
+/* Private live courier GPS panel — compatible with light and dark themes. */
+.field-courier-layout{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:16px;align-items:start}
+.field-courier-list{display:grid;gap:9px}
+.field-courier-choice{display:grid;gap:5px;width:100%;padding:13px 14px;border:1px solid var(--line,#e4e9e2);border-radius:13px;background:var(--surface,#fff);color:var(--text,#17221a);text-align:left;cursor:pointer}
+.field-courier-choice.active{border-color:var(--green,#176b45);box-shadow:0 0 0 2px rgba(23,107,69,.14)}
+.field-courier-choice strong{font-size:13px}
+.field-courier-choice small{font-size:10px;color:var(--muted,#738278);overflow-wrap:anywhere}
+.field-courier-choice span{font-size:10px;font-weight:800;color:var(--green,#176b45)}
+.field-courier-detail{min-width:0;padding:14px;border:1px solid var(--line,#e4e9e2);border-radius:14px;background:var(--surface,#fff)}
+.field-courier-detail h3{margin:0;font-size:16px}
+.field-courier-map{display:block;width:100%;height:390px;border:0;border-radius:11px;background:var(--surface,#fff)}
+.field-courier-detail>a{display:inline-flex;margin-top:4px;font-size:11px;font-weight:800;color:var(--green,#176b45);text-decoration:underline}
+@media(max-width:760px){.field-courier-layout{grid-template-columns:1fr}.field-courier-list{grid-template-columns:1fr}.field-courier-map{height:320px}}
