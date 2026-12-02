@@ -270,6 +270,7 @@ export async function generateDailyDeliveryRouteReports({ targetDate } = {}) {
   const db = getDb();
   const client = await db.connect();
   let locked = false;
+  let lockKey = "";
   try {
     const reportDateResult = targetDate
       ? await client.query("select $1::date report_date", [targetDate])
@@ -277,9 +278,10 @@ export async function generateDailyDeliveryRouteReports({ targetDate } = {}) {
         "select (now() at time zone 'America/Port-au-Prince')::date - 1 report_date",
       );
     const reportDate = String(reportDateResult.rows[0].report_date).slice(0, 10);
+    lockKey = "lama-market-daily-delivery-route-report-" + reportDate;
     const lock = await client.query(
       "select pg_try_advisory_lock(hashtext($1)) acquired",
-      ["lama-market-daily-delivery-route-report-" + reportDate],
+      [lockKey],
     );
     locked = Boolean(lock.rows[0]?.acquired);
     if (!locked) return { skipped: true, reason: "daily_report_generation_already_running", reportDate };
@@ -419,7 +421,7 @@ export async function generateDailyDeliveryRouteReports({ targetDate } = {}) {
     };
   }finally{
     if(locked){
-      await client.query("select pg_advisory_unlock(hashtext($1))",["lama-market-daily-delivery-route-report-"+(targetDate||"auto")]).catch(()=>{});
+      await client.query("select pg_advisory_unlock(hashtext($1))",[lockKey]).catch(()=>{});
     }
     client.release();
   }
