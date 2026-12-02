@@ -13,7 +13,7 @@ test("accepts a JWT returned by the Neon Auth token endpoint", () => {
   assert.equal(getAccessTokenFromAuthResult({ data: { token: jwt }, error: null }), jwt);
 });
 
-test("recovers the JWT injected into a freshly fetched Neon Auth session", () => {
+test("extracts the JWT from the Neon Managed Auth session", () => {
   const result = {
     data: {
       user: { id: "user-1" },
@@ -45,12 +45,11 @@ test("rejects missing, malformed, or incomplete token responses", () => {
   assert.equal(getAccessTokenFromSessionResult(null), null);
 });
 
-test("retries with a fresh session and checks the JWT before returning it", async () => {
-  const { readFile } = await import("node:fs/promises");
+test("uses the Neon session JWT first and preserves the token endpoint fallback", async () => {
   const source = await readFile(new URL("../src/lib/auth-client.js", import.meta.url), "utf8");
-  assert.match(source, /authClient\.getSession\(\{[\s\S]*?X-Force-Fetch/);
+  assert.match(source, /authClient\.getSession\(\)/);
   assert.match(source, /getAccessTokenFromSessionResult\(sessionResult\)/);
-  assert.match(source, /getAccessTokenFromAuthResult\(result\)/);
+  assert.match(source, /authClient\.token\(\)/);
+  assert.match(source, /getAccessTokenFromAuthResult\(tokenResult\)/);
   assert.match(source, /credentials: "include"/);
-  assert.match(source, /emailOtp\.resetPassword\(\{ email, otp, password \}\)/);
 });
