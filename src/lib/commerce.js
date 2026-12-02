@@ -11,6 +11,31 @@ const fail = (message, status = 400) => {
 };
 const clean = (value, max = 500) => String(value ?? "").trim().slice(0, max);
 
+function readLiveLocation(value) {
+  const latitude = Number(value?.latitude);
+  const longitude = Number(value?.longitude);
+  if (value?.latitude == null || value?.longitude == null ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    fail("Une position GPS valide est nécessaire pour démarrer la livraison.");
+  }
+  const optional = (field, min, max) => {
+    if (value?.[field] == null) return null;
+    const number = Number(value[field]);
+    if (!Number.isFinite(number) || number < min || (max != null && number > max)) {
+      fail("Les données GPS reçues ne sont pas valides.");
+    }
+    return number;
+  };
+  return {
+    latitude,
+    longitude,
+    accuracy: optional("accuracy", 0),
+    heading: optional("heading", 0, 360),
+    speed: optional("speed", 0),
+  };
+}
+
 export const getLiveSyncQuery = createServerFn({ method: "POST" })
   .validator((data) => data)
   .handler(async ({ data }) => {
@@ -332,10 +357,31 @@ export const getCourierDeliveries = createServerFn({ method: "GET" }).validator(
   return result.rows;
 });
 
+export const updateCourierLiveLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const courier=await requireRole(data.token,["courier"]);
+  const position=readLiveLocation(data);
+  const db=await getDb();
+  const result=await db.query(
+    `insert into public.delivery_live_locations(delivery_id,courier_id,latitude,longitude,accuracy_m,heading_deg,speed_mps,recorded_at)
+     select d.id,d.courier_id,$2,$3,$4,$5,$6,now()
+     from public.deliveries d
+     where d.courier_id=$1 and d.status='in_transit'
+     on conflict(delivery_id) do update set
+       courier_id=excluded.courier_id,latitude=excluded.latitude,longitude=excluded.longitude,
+       accuracy_m=excluded.accuracy_m,heading_deg=excluded.heading_deg,speed_mps=excluded.speed_mps,recorded_at=now()
+     where public.delivery_live_locations.courier_id=excluded.courier_id
+     returning delivery_id`,
+    [courier.id,position.latitude,position.longitude,position.accuracy,position.heading,position.speed],
+  );
+  if(!result.rowCount)fail("Aucune livraison en cours n'autorise le suivi GPS.");
+  return {updated:result.rowCount};
+});
+
 export const courierUpdateDelivery = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   const courier=await requireRole(data.token,["courier"]);
   const allowed=["preparing","in_transit","delivered","failed","returned"];
   if(!allowed.includes(data.status)) fail("Statut de livraison invalide.");
+  const gpsLocation=data.status==="in_transit"?readLiveLocation(data.location):null;
   const db=await getDb();
   const client=await db.connect();
   try{
@@ -350,6 +396,14 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
     if (proofKey && !proofKey.startsWith("delivery-proofs/")) fail("La preuve doit provenir du stockage sécurisé des livraisons.");
     if (data.status === "delivered" && delivery.rows[0].payment_status === "cash_due" && data.cashCollected !== true) fail("Confirmez la réception du paiement en espèces avant de clôturer cette livraison.");
     await client.query("update public.deliveries set status=$2,picked_up_at=case when $2='in_transit' then now() else picked_up_at end,delivered_at=case when $2='delivered' then now() else delivered_at end,recipient_name=$3,proof_url=$4,failure_reason=$5,courier_note=$6,updated_at=now() where id=$1",[data.deliveryId,data.status,clean(data.recipientName,120)||null,proofKey||null,clean(data.failureReason,500)||null,clean(data.note,500)||null]);
+    if(gpsLocation){
+      await client.query(
+        "insert into public.delivery_live_locations(delivery_id,courier_id,latitude,longitude,accuracy_m,heading_deg,speed_mps,recorded_at) values($1,$2,$3,$4,$5,$6,$7,now()) on conflict(delivery_id) do update set courier_id=excluded.courier_id,latitude=excluded.latitude,longitude=excluded.longitude,accuracy_m=excluded.accuracy_m,heading_deg=excluded.heading_deg,speed_mps=excluded.speed_mps,recorded_at=now()",
+        [data.deliveryId,courier.id,gpsLocation.latitude,gpsLocation.longitude,gpsLocation.accuracy,gpsLocation.heading,gpsLocation.speed],
+      );
+    }else{
+      await client.query("delete from public.delivery_live_locations where delivery_id=$1 and courier_id=$2",[data.deliveryId,courier.id]);
+    }
     await client.query("update public.orders set delivery_status=$2,updated_at=now() where id=$1",[delivery.rows[0].order_id,data.status]);
     await client.query("insert into public.delivery_events(delivery_id,status,note,proof_url,actor_id) values($1,$2,$3,$4,$5)",[data.deliveryId,data.status,clean(data.note,500)||null,proofKey||null,courier.id]);
     if(data.status==="delivered"){
@@ -526,6 +580,36 @@ export const getAdminDeliveries = createServerFn({ method: "GET" }).validator((d
   await requireRole(data.token, ["admin"]);
   const db = await getDb();
   const result = await db.query("select d.id,d.status,d.fee,d.scheduled_at,d.proof_url,d.failure_reason,d.courier_note,o.id order_id,o.order_number,o.status order_status,o.total,o.payment_status,o.address_snapshot,o.customer_id,cp.display_name courier_name,cp.user_id courier_id from public.deliveries d join public.orders o on o.id=d.order_id left join public.courier_profiles cp on cp.user_id=d.courier_id order by d.created_at desc limit 50");
+  return result.rows;
+});
+
+export const getAdminFieldCouriers = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const db=await getDb();
+  const result=await db.query(
+    `with active_deliveries as (
+       select d.id,d.courier_id,o.order_number
+       from public.deliveries d join public.orders o on o.id=d.order_id
+       where d.status='in_transit' and d.courier_id is not null
+     ),
+     latest_location as (
+       select distinct on (l.courier_id) l.courier_id,l.latitude,l.longitude,l.accuracy_m,l.recorded_at
+       from public.delivery_live_locations l
+       join active_deliveries a on a.id=l.delivery_id
+       order by l.courier_id,l.recorded_at desc
+     ),
+     courier_summary as (
+       select courier_id,count(*)::int active_deliveries,
+         array_agg(order_number order by order_number) order_numbers
+       from active_deliveries group by courier_id
+     )
+     select cp.user_id courier_id,cp.display_name courier_name,cp.phone courier_phone,
+       s.active_deliveries,s.order_numbers,l.latitude,l.longitude,l.accuracy_m,l.recorded_at
+     from courier_summary s
+     join public.courier_profiles cp on cp.user_id=s.courier_id
+     left join latest_location l on l.courier_id=s.courier_id
+     order by cp.display_name`,
+  );
   return result.rows;
 });
 
