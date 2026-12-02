@@ -4,14 +4,16 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("P0: Neon Auth sends cross-origin cookies and requests a real JWT from token()", async () => {
+test("P0: Neon Auth sends cross-origin cookies and extracts a signed JWT from getSession()", async () => {
   const client = await read("../src/lib/auth-client.js");
+  const tokenHelper = await read("../src/lib/auth-token.js");
   assert.ok(client.includes('credentials: "include"'));
-  assert.ok(client.includes("authClient.getSession"));
+  assert.ok(client.includes("authClient.getSession()"));
+  assert.ok(client.includes("getAccessTokenFromSessionResult(sessionResult)"));
   assert.ok(client.includes("authClient.token()"));
   assert.ok(client.includes("accessTokenRequest"));
-  assert.doesNotMatch(client, /session\?\.data\?\.session\?\.token/);
-  assert.doesNotMatch(client, /X-Force-Fetch/);
+  assert.match(tokenHelper, /data\?\.session\?\.token/);
+  assert.match(tokenHelper, /isJwtAccessToken\(token\)/);
   assert.doesNotMatch(client, /localStorage.*token|sessionStorage.*token/i);
 });
 
@@ -44,4 +46,4 @@ test("P1: Lama Market supports light and dark modes and remembers the selection"
   assert.match(css, /\.global-theme-toggle/);
   assert.match(css, /html\[data-theme="dark"\] body/);
   assert.match(css, /html\[data-theme="dark"\] \.commerce-page/);
-});;
+});
