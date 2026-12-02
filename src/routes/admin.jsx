@@ -3,6 +3,7 @@ import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { getPreciseCurrentPosition,formatPositionAccuracy } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
@@ -300,27 +301,15 @@ function AdminPage(){
   finally{setBusy(false);event.target.value="";}
  }
  async function captureStoreLocation(){
-  if(typeof navigator==="undefined"||!navigator.geolocation){
-   setStoreLocationCaptureNote("La géolocalisation n'est pas disponible sur cet appareil.");
-   return;
-  }
-  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche de la position GPS de la boutique…");
+  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche d'une position GPS précise pour la boutique…");
   try{
-   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
-    resolve,
-    error=>reject(new Error(error.code===1
-     ?"Autorisez le GPS dans le navigateur pour choisir la position de Lama Market."
-     :error.code===3
-      ?"Le GPS ne répond pas. Activez la localisation et réessayez."
-      :"Position GPS indisponible. Vérifiez les réglages de localisation.")),
-    {enableHighAccuracy:true,maximumAge:0,timeout:30000},
-   ));
-   const latitude=position.coords.latitude,longitude=position.coords.longitude;
+   const position=await getPreciseCurrentPosition();
+   const latitude=Number(position.coords.latitude),longitude=Number(position.coords.longitude);
    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))throw new Error("La position GPS reçue est invalide.");
    setStoreLocation(current=>({...current,latitude:String(latitude),longitude:String(longitude)}));
-   setStoreLocationCaptureNote("Position capturée. Vérifiez le point sur la carte, puis enregistrez.");
+   setStoreLocationCaptureNote("Position GPS capturée ("+formatPositionAccuracy(position.coords.accuracy)+"). Vérifiez le point sur la carte, puis enregistrez.");
   }catch(error){
-   setStoreLocationCaptureNote(error.message||"Impossible de lire la position GPS.");
+   setStoreLocationCaptureNote(error.message||"Impossible de lire une position GPS fiable.");
   }finally{setStoreLocationBusy(false);}
  }
  async function saveStoreLocation(event){
