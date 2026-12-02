@@ -49,6 +49,7 @@ test("store location is admin-selected and customer GPS is requested only after 
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
   const home = await read("../src/routes/index.jsx");
+  const geolocation = await read("../src/lib/geolocation.js");
   assert.match(commerce, /adminSaveStoreLocation/);
   assert.match(commerce, /requireRole\(data\.token,\["admin"\]\)/);
   assert.match(commerce, /store_location/);
