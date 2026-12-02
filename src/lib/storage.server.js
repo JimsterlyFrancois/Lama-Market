@@ -273,60 +273,6 @@ export async function createRefundProofDownload({ key }) {
 }
 
 
-/** Store weekly GPS reports in the private uploads bucket. */
-export async function storeWeeklyRouteReport({ key, bytes, fileName }) {
-  if (typeof key !== "string" || !/^route-reports\/weekly-\d{4}-\d{2}-\d{2}\.pdf$/.test(key)) {
-    throw new Error("Clé d'archive GPS invalide.");
-  }
-  if (!Buffer.isBuffer(bytes) || bytes.length < 100 || bytes.length > 35 * 1024 * 1024) {
-    throw new Error("Le rapport PDF est vide ou dépasse la taille autorisée.");
-  }
-  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
-  const region = process.env.AWS_REGION || "us-east-2";
-  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-    throw new Error("Le stockage privé Neon n'est pas configuré.");
-  }
-  const client = new S3Client({
-    region, endpoint, forcePathStyle: true,
-    credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY },
-  });
-  await client.send(new PutObjectCommand({
-    Bucket: "uploads",
-    Key: key,
-    Body: bytes,
-    ContentType: "application/pdf",
-    ContentLength: bytes.length,
-    CacheControl: "private, no-store",
-    ContentDisposition: "attachment; filename=\"" + String(fileName || "rapport-gps.pdf").replace(/[^a-zA-Z0-9._-]/g, "_") + "\"",
-  }));
-  return { key };
-}
-
-/** Create a short-lived download URL after the caller has passed the admin role check. */
-export async function createWeeklyRouteReportDownload({ key }) {
-  if (typeof key !== "string" || !/^route-reports\/weekly-\d{4}-\d{2}-\d{2}\.pdf$/.test(key)) {
-    throw new Error("Clé d'archive GPS invalide.");
-  }
-  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
-  const region = process.env.AWS_REGION || "us-east-2";
-  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
-    throw new Error("Le stockage privé Neon n'est pas configuré.");
-  }
-  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
-  const client = new S3Client({
-    region, endpoint, forcePathStyle: true,
-    credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY },
-  });
-  const fileName = key.split("/").pop();
-  return getSignedUrl(client, new GetObjectCommand({
-    Bucket: "uploads",
-    Key: key,
-    ResponseContentType: "application/pdf",
-    ResponseContentDisposition: "attachment; filename=\"" + fileName + "\"",
-  }), { expiresIn: 300 });
-}
-
-
 function isSafeRoutePdfKey(key) {
   return typeof key === "string" && (
     /^route-reports\/daily\/\d{4}-\d{2}-\d{2}-summary\.pdf$/.test(key) ||
