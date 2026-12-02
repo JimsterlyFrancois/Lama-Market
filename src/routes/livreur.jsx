@@ -64,7 +64,6 @@ function Delivery({item,busy,onUpdate}){
  const [failureReason,setFailureReason]=useState(item.failure_reason||"");
  const [note,setNote]=useState(item.courier_note||"");
  const [uploading,setUploading]=useState(false);
- const [gpsNotice,setGpsNotice]=useState("");
  const address=item.address_snapshot||{};
  useEffect(()=>{setStatus(nextStatus(item.status));},[item.status]);
  async function submit(){
@@ -73,21 +72,27 @@ function Delivery({item,busy,onUpdate}){
    let proofUrl=item.proof_url||"";
    let location;
    if(status==="in_transit"&&item.status!=="in_transit"){
-    try{
-     if(typeof navigator==="undefined"||!navigator.geolocation)throw new Error("La géolocalisation n'est pas disponible sur cet appareil.");
-     const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
-      resolve,
-      error=>reject(new Error(error.code===1?"Autorisation GPS refusée. La livraison peut continuer sans partage de position.":"Signal GPS indisponible. La livraison peut continuer sans partage de position.")),
-      {enableHighAccuracy:true,maximumAge:0,timeout:20000},
-     ));
-     location={
-      latitude:position.coords.latitude,longitude:position.coords.longitude,
-      accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
-     };
-     setGpsNotice("");
-    }catch(error){
-     setGpsNotice(error.message||"Position GPS indisponible. La livraison peut continuer sans suivi GPS.");
+    if(typeof navigator==="undefined"||!navigator.geolocation){
+     throw new Error("La géolocalisation GPS est obligatoire pour démarrer une livraison sur cet appareil.");
     }
+    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+     resolve,
+     error=>reject(new Error(
+      error.code===1
+       ?"Autorisez la géolocalisation GPS dans les paramètres du téléphone pour démarrer cette livraison."
+       :error.code===3
+        ?"Le GPS ne répond pas. Activez la localisation et réessayez."
+        :"Position GPS indisponible. Le démarrage de la livraison est bloqué jusqu'à l'obtention d'une position."
+     )),
+     {enableHighAccuracy:true,maximumAge:0,timeout:30000},
+    ));
+    if(!Number.isFinite(position.coords.latitude)||!Number.isFinite(position.coords.longitude)){
+     throw new Error("Aucune position GPS valide reçue. La livraison ne peut pas démarrer.");
+    }
+    location={
+     latitude:position.coords.latitude,longitude:position.coords.longitude,
+     accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
+    };
    }
    if(proof){
     const token=await getAccessToken();
@@ -122,8 +127,7 @@ function Delivery({item,busy,onUpdate}){
     {item.status==="failed"&&<option value="returned">Retour à la boutique</option>}
     {["in_transit","preparing"].includes(item.status)&&<option value="delivered">Livrée</option>}
    </select></label>
-   {status==="in_transit"&&item.status!=="in_transit"&&<p className="muted-note">Le GPS est facultatif. Si vous l'autorisez, votre position sera visible uniquement par l'administration pendant cette livraison et sera supprimée à sa clôture.</p>}
-   {gpsNotice&&<p className="form-message" role="status">{gpsNotice}</p>}
+   {status==="in_transit"&&item.status!=="in_transit"&&<p className="muted-note">La géolocalisation GPS est obligatoire pour démarrer. La position est transmise à l'administration pendant cette livraison uniquement, puis supprimée à sa clôture.</p>}
    {status==="delivered"&&<label>Nom de la personne ayant reçu la commande<input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Nom du réceptionnaire"/></label>}
    {status==="failed"&&<label>Raison de l'échec<input required value={failureReason} onChange={e=>setFailureReason(e.target.value)} placeholder="Destinataire absent, adresse incorrecte..."/></label>}
    {(status==="failed"||status==="returned")&&<label>Note pour l'administration<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Décrivez la situation"/></label>}
