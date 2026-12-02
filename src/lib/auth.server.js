@@ -47,7 +47,7 @@ export async function requireRole(token, roles) {
   if (verifiedEmail && process.env.LAMA_MARKET_ADMIN_EMAIL &&
       verifiedEmail.toLowerCase() === process.env.LAMA_MARKET_ADMIN_EMAIL.toLowerCase()) {
     await db.query(
-      "insert into public.user_roles(user_id,role,is_active) values($1,'admin',true) on conflict(user_id,role) do update set is_active=true",
+      `insert into public.user_roles(user_id,role,is_active) values($1,'admin',true) on conflict(user_id,role) do update set is_active=true where public.user_roles.is_active IS DISTINCT FROM true`,
       [user.id],
     );
   }

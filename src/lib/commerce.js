@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { MAX_GPS_ACCURACY_METERS } from "./geolocation";
 async function getDb() { return (await import("./db.server")).getDb(); }
 async function ensureCustomer(token) { return (await import("./auth.server")).ensureCustomer(token); }
 async function requireRole(token, roles) { return (await import("./auth.server")).requireRole(token, roles); }
@@ -27,10 +28,14 @@ function readLiveLocation(value) {
     }
     return number;
   };
+  const accuracy = optional("accuracy", 0);
+  if (accuracy !== null && accuracy > MAX_GPS_ACCURACY_METERS) {
+    fail("La position GPS est trop approximative. Une précision de 1 km ou moins est nécessaire.");
+  }
   return {
     latitude,
     longitude,
-    accuracy: optional("accuracy", 0),
+    accuracy,
     heading: optional("heading", 0, 360),
     speed: optional("speed", 0),
   };
@@ -984,7 +989,9 @@ export const getMyAccessContext = createServerFn({ method: "GET" }).validator((d
   const adminEmail = process.env.LAMA_MARKET_ADMIN_EMAIL?.trim().toLowerCase();
   if (account.email && adminEmail && account.email.toLowerCase() === adminEmail && !roles.has("admin")) {
     await db.query(
-      "insert into public.user_roles(user_id,role,is_active) values($1,'admin',true) on conflict(user_id,role) do update set is_active=true",
+      `insert into public.user_roles(user_id,role,is_active) values($1,'admin',true)
+       on conflict(user_id,role) do update set is_active=true
+       where public.user_roles.is_active IS DISTINCT FROM true`,
       [user.id],
     );
     roles.add("admin");

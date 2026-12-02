@@ -30,12 +30,43 @@ export function useRealtimeSync(onChange, enabled = true) {
     let disposed = false;
     let subscription = null;
     let timer = null;
+    let refreshTimer = null;
+    let refreshInFlight = false;
+    let refreshQueued = false;
     let firstSnapshot = true;
     let lastSnapshot = null;
 
     const schedule = (fn, delay) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(fn, delay);
+    };
+
+    const refresh = async () => {
+      if (disposed) return;
+      if (refreshInFlight) {
+        refreshQueued = true;
+        return;
+      }
+      refreshInFlight = true;
+      try {
+        await callbackRef.current?.();
+      } catch {
+        // A failed refresh must not break the live subscription.
+      } finally {
+        refreshInFlight = false;
+        if (refreshQueued && !disposed) {
+          refreshQueued = false;
+          scheduleRefresh(350);
+        }
+      }
+    };
+
+    const scheduleRefresh = (delay = 350) => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void refresh();
+      }, delay);
     };
 
     const connect = async () => {
@@ -50,6 +81,8 @@ export function useRealtimeSync(onChange, enabled = true) {
           if (snapshot.status === "error") {
             subscription?.unsubscribe();
             subscription = null;
+            firstSnapshot = true;
+            lastSnapshot = null;
             schedule(connect, 5000);
             return;
           }
@@ -62,7 +95,7 @@ export function useRealtimeSync(onChange, enabled = true) {
           }
           if (signature !== lastSnapshot) {
             lastSnapshot = signature;
-            callbackRef.current?.();
+            scheduleRefresh();
           }
         });
         schedule(renew, 45000);
@@ -97,6 +130,7 @@ export function useRealtimeSync(onChange, enabled = true) {
     return () => {
       disposed = true;
       if (timer) clearTimeout(timer);
+      if (refreshTimer) clearTimeout(refreshTimer);
       subscription?.unsubscribe();
     };
   }, [enabled]);

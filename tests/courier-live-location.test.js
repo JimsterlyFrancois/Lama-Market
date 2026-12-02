@@ -8,6 +8,7 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
   const courier = await read("../src/routes/livreur.jsx");
+  const geolocation = await read("../src/lib/geolocation.js");
   const migration = await read("../database/migrations/202612010001_delivery_live_gps.sql");
 
   assert.match(migration, /delivery_live_locations/);
@@ -22,10 +23,14 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   assert.match(admin, /label:"Mes livreurs sur le terrain"/);
   assert.match(admin, /data-admin-panel="field"/);
   assert.match(admin, /openstreetmap\.org\/export\/embed\.html/);
-  assert.match(courier, /navigator\.geolocation\.getCurrentPosition/);
+  assert.match(courier, /getPreciseCurrentPosition/);
+  assert.match(courier, /isPrecisePosition/);
+  assert.match(geolocation, /watchPosition/);
+  assert.match(geolocation, /Autorisez la localisation précise/);
+  assert.doesNotMatch(courier, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(courier, /navigator\.geolocation\.watchPosition/);
   assert.match(courier, /GPS est obligatoire pour démarrer/);
-  assert.match(courier, /Autorisez la géolocalisation GPS/);
+  assert.match(geolocation, /Autorisez la localisation précise/);
   assert.match(commerce, /data\.status==="in_transit"\?readLiveLocation\(data\.location\):null/);
   assert.doesNotMatch(courier, /La livraison peut continuer sans partage de position/);
 });

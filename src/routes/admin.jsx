@@ -1,8 +1,9 @@
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { getPreciseCurrentPosition,formatPositionAccuracy } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
@@ -69,26 +70,99 @@ function AdminPage(){
  const [dailyRouteReports,setDailyRouteReports]=useState([]),[dailyRouteReportError,setDailyRouteReportError]=useState("");
  const [storeLocation,setStoreLocation]=useState({label:"Lama Market",latitude:"",longitude:""}),[storeLocationBusy,setStoreLocationBusy]=useState(false),[storeLocationCaptureNote,setStoreLocationCaptureNote]=useState("");
 
+ const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
  async function load(){
-  try{
-   const token=await getAccessToken();
-   const [d,l,r,appearance,cats,people,promos,team,zones,paymentRows,alerts]=await Promise.all([
-    getAdminDashboard({data:{token}}),getAdminDeliveries({data:{token}}),getAdminReports({data:{token}}),
-    getStorefrontSettings(),adminListCategories({data:{token}}),adminListCustomers({data:{token}}),adminListCoupons({data:{token}}),adminListStaff({data:{token}}),adminListDeliveryZones({data:{token}}),adminListPayments({data:{token}}),adminListNotifications({data:{token}}),
-   ]);
-   setData(d);setDeliveries(l);setReports(r);setCoverUrl(appearance.heroCoverUrl||"");
-   setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
-   setCategories(cats);setCustomers(people);setCoupons(promos);setStaff(team);setDeliveryZones(zones);setPayments(paymentRows);setAdminNotifications(alerts);setMessage("");
-  }catch(e){
-   const reason=String(e?.message||"");
-   if(e?.status===401||/connexion n'est plus active|session expirée|connectez-vous pour continuer/i.test(reason)){
-    await navigate({to:"/auth",replace:true});
-    return;
+  if(loadRequestRef.current){
+   loadQueuedRef.current=true;
+   return loadRequestRef.current;
+  }
+  const request=(async()=>{
+   try{
+    const token=await getAccessToken();
+    const requests=[
+     ["dashboard","tableau de bord",()=>getAdminDashboard({data:{token}})],
+     ["deliveries","livraisons",()=>getAdminDeliveries({data:{token}})],
+     ["reports","rapports",()=>getAdminReports({data:{token}})],
+     ["appearance","paramètres de boutique",()=>getStorefrontSettings()],
+     ["categories","catégories",()=>adminListCategories({data:{token}})],
+     ["customers","clients",()=>adminListCustomers({data:{token}})],
+     ["coupons","promotions",()=>adminListCoupons({data:{token}})],
+     ["staff","équipe",()=>adminListStaff({data:{token}})],
+     ["zones","zones de livraison",()=>adminListDeliveryZones({data:{token}})],
+     ["payments","paiements",()=>adminListPayments({data:{token}})],
+     ["notifications","notifications",()=>adminListNotifications({data:{token}})],
+    ];
+    const results=await Promise.all(requests.map(async([key,label,run])=>{
+     try{return {key,label,value:await run(),error:null};}
+     catch(firstError){
+      const status=Number(firstError?.status);
+      if(status===401||status===403||(status>=400&&status<500)){
+       return {key,label,error:firstError};
+      }
+      await new Promise(resolve=>setTimeout(resolve,500));
+      try{return {key,label,value:await run(),error:null};}
+      catch(error){return {key,label,error};}
+     }
+    }));
+    const byKey=Object.fromEntries(results.map(result=>[result.key,result]));
+    const failures=results.filter(result=>result.error);
+    const sessionFailure=failures.find(result=>result.error?.status===401);
+    if(sessionFailure){
+     await navigate({to:"/auth",replace:true});
+     return;
+    }
+    const isReady=key=>byKey[key]&&!byKey[key].error;
+    if(isReady("dashboard"))setData(byKey.dashboard.value);
+    if(isReady("deliveries"))setDeliveries(byKey.deliveries.value);
+    if(isReady("reports"))setReports(byKey.reports.value);
+    if(isReady("appearance")){
+     const appearance=byKey.appearance.value;
+     setCoverUrl(appearance.heroCoverUrl||"");
+     setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
+    }
+    if(isReady("categories"))setCategories(byKey.categories.value);
+    if(isReady("customers"))setCustomers(byKey.customers.value);
+    if(isReady("coupons"))setCoupons(byKey.coupons.value);
+    if(isReady("staff"))setStaff(byKey.staff.value);
+    if(isReady("zones"))setDeliveryZones(byKey.zones.value);
+    if(isReady("payments"))setPayments(byKey.payments.value);
+    if(isReady("notifications"))setAdminNotifications(byKey.notifications.value);
+
+    if(failures.length){
+     const denied=failures.filter(result=>result.error?.status===403);
+     if(denied.length){
+      setMessage("L'accès ADM a été refusé pour : "+denied.map(result=>result.label).join(", ")+". La session reste active ; vérifiez le compte administrateur utilisé.");
+     }else if(!isReady("dashboard")&&!data){
+      setMessage("Le tableau de bord n'a pas pu charger ses données principales après une nouvelle tentative. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
+     }else{
+      setMessage("Certaines données n'ont pas pu être actualisées : "+failures.map(result=>result.label).join(", ")+". Les autres sections restent disponibles.");
+     }
+    }else{
+     setMessage("");
+    }
+   }catch(error){
+    const reason=String(error?.message||"");
+    if(error?.status===401||/connexion n'est plus active|session expirée|connectez-vous pour continuer/i.test(reason)){
+     await navigate({to:"/auth",replace:true});
+     return;
+    }
+    setMessage(data
+     ?"La dernière actualisation a échoué. Les données déjà affichées restent disponibles."
+     :"Le tableau de bord n'a pas pu charger ses données. Réessayez sans vous déconnecter.");
    }
-   setMessage("Le tableau de bord est momentanément indisponible. Votre compte n'est pas déconnecté.");
+  })();
+  loadRequestRef.current=request;
+  try{
+   return await request;
+  }finally{
+   if(loadRequestRef.current===request)loadRequestRef.current=null;
+   if(loadQueuedRef.current){
+    loadQueuedRef.current=false;
+    setTimeout(()=>void load(),400);
+   }
   }
  }
- useEffect(()=>{load();},[]);
+ useEffect(()=>{void load();},[]);
  useRealtimeSync(load);
  useEffect(()=>{
   if(activeTab!=="field")return undefined;
@@ -227,27 +301,15 @@ function AdminPage(){
   finally{setBusy(false);event.target.value="";}
  }
  async function captureStoreLocation(){
-  if(typeof navigator==="undefined"||!navigator.geolocation){
-   setStoreLocationCaptureNote("La géolocalisation n'est pas disponible sur cet appareil.");
-   return;
-  }
-  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche de la position GPS de la boutique…");
+  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche d'une position GPS précise pour la boutique…");
   try{
-   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
-    resolve,
-    error=>reject(new Error(error.code===1
-     ?"Autorisez le GPS dans le navigateur pour choisir la position de Lama Market."
-     :error.code===3
-      ?"Le GPS ne répond pas. Activez la localisation et réessayez."
-      :"Position GPS indisponible. Vérifiez les réglages de localisation.")),
-    {enableHighAccuracy:true,maximumAge:0,timeout:30000},
-   ));
-   const latitude=position.coords.latitude,longitude=position.coords.longitude;
+   const position=await getPreciseCurrentPosition();
+   const latitude=Number(position.coords.latitude),longitude=Number(position.coords.longitude);
    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))throw new Error("La position GPS reçue est invalide.");
    setStoreLocation(current=>({...current,latitude:String(latitude),longitude:String(longitude)}));
-   setStoreLocationCaptureNote("Position capturée. Vérifiez le point sur la carte, puis enregistrez.");
+   setStoreLocationCaptureNote("Position GPS capturée ("+formatPositionAccuracy(position.coords.accuracy)+"). Vérifiez le point sur la carte, puis enregistrez.");
   }catch(error){
-   setStoreLocationCaptureNote(error.message||"Impossible de lire la position GPS.");
+   setStoreLocationCaptureNote(error.message||"Impossible de lire une position GPS fiable.");
   }finally{setStoreLocationBusy(false);}
  }
  async function saveStoreLocation(event){
