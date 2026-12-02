@@ -381,7 +381,7 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
   const courier=await requireRole(data.token,["courier"]);
   const allowed=["preparing","in_transit","delivered","failed","returned"];
   if(!allowed.includes(data.status)) fail("Statut de livraison invalide.");
-  const gpsLocation=data.status==="in_transit"?readLiveLocation(data.location):null;
+  const gpsLocation=data.status==="in_transit"&&data.location?readLiveLocation(data.location):null;
   const db=await getDb();
   const client=await db.connect();
   try{
@@ -546,6 +546,7 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
       }
       await client.query("update public.stock_reservations set status='released',released_at=now() where order_item_id in(select id from public.order_items where order_id=$1) and status='reserved'", [data.orderId]);
       await client.query("update public.deliveries set status='returned',updated_at=now() where order_id=$1 and status not in('delivered','returned')", [data.orderId]);
+      await client.query("delete from public.delivery_live_locations where delivery_id in(select id from public.deliveries where order_id=$1)", [data.orderId]);
       await client.query("update public.payments set status='cancelled',updated_at=now() where order_id=$1 and status='pending'", [data.orderId]);
       await client.query("update public.orders set payment_status=case when payment_status in ('cash_due','unpaid') then 'unpaid' when payment_status='pending' then 'failed' else payment_status end,delivery_status='returned',cancelled_at=now(),updated_at=now() where id=$1", [data.orderId]);
     }
