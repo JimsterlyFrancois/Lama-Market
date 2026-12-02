@@ -23,7 +23,11 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   assert.match(admin, /label:"Mes livreurs sur le terrain"/);
   assert.match(admin, /data-admin-panel="field"/);
   assert.match(admin, /openstreetmap\.org\/export\/embed\.html/);
-  assert.match(courier, /navigator\.geolocation\.getCurrentPosition/);
+  assert.match(courier, /getPreciseCurrentPosition/);
+  assert.match(courier, /isPrecisePosition/);
+  assert.match(geolocation, /watchPosition/);
+  assert.match(geolocation, /Autorisez la localisation précise/);
+  assert.doesNotMatch(courier, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(courier, /navigator\.geolocation\.watchPosition/);
   assert.match(courier, /GPS est obligatoire pour démarrer/);
   assert.match(courier, /Autorisez la géolocalisation GPS/);
