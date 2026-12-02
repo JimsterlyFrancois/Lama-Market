@@ -8,6 +8,7 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
   const courier = await read("../src/routes/livreur.jsx");
+  const geolocation = await read("../src/lib/geolocation.js");
   const migration = await read("../database/migrations/202612010001_delivery_live_gps.sql");
 
   assert.match(migration, /delivery_live_locations/);
