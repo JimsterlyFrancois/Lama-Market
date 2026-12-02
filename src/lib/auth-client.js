@@ -1,5 +1,9 @@
 import { createAuthClient } from "@neon/auth";
 import { BetterAuthReactAdapter } from "@neon/auth/react/adapters";
+import {
+  getAccessTokenFromAuthResult,
+  getAccessTokenFromSessionResult,
+} from "./auth-token";
 
 const authUrl = import.meta.env.VITE_NEON_AUTH_URL;
 
@@ -16,25 +20,36 @@ export const authClient = authUrl
 let accessTokenRequest = null;
 
 async function requestAccessToken() {
-  // Neon Managed Auth issues a short-lived JWT through token(). The
-  // Better Auth session.token field is an opaque cookie identifier, not a JWT.
-  let tokenResult;
-  try {
-    tokenResult = await authClient.token();
-  } catch {
-    tokenResult = null;
-  }
-  if (!tokenResult?.error && typeof tokenResult?.data?.token === "string" && tokenResult.data.token) {
-    return tokenResult.data.token;
+  let lastTokenError = null;
+
+  async function readTokenEndpoint() {
+    try {
+      const result = await authClient.token();
+      if (result?.error) lastTokenError = result.error;
+      return getAccessTokenFromAuthResult(result);
+    } catch (error) {
+      lastTokenError = error;
+      return null;
+    }
   }
 
-  // Check the persistent browser session before telling the user to sign in again.
+  // First use the dedicated Managed Auth JWT endpoint.
+  let token = await readTokenEndpoint();
+  if (token) return token;
+
+  // A session may already be established even when the token endpoint
+  // has not returned its JWT. Force a fresh session request (not a cached
+  // result): the Neon adapter copies the signed JWT from set-auth-jwt into
+  // session.token when the Auth service supplies it.
   let sessionResult;
   try {
-    sessionResult = await authClient.getSession();
+    sessionResult = await authClient.getSession({
+      fetchOptions: { headers: { "X-Force-Fetch": "1" } },
+    });
   } catch (error) {
     throw new Error(error?.message || "Impossible de vérifier votre connexion pour le moment.");
   }
+
   if (sessionResult?.error) {
     throw new Error(sessionResult.error.message || "Impossible de vérifier votre connexion pour le moment.");
   }
@@ -42,19 +57,17 @@ async function requestAccessToken() {
     throw new Error("Votre connexion n'est plus active. Reconnectez-vous pour continuer.");
   }
 
-  // A brief retry covers token/session propagation immediately after sign-in.
-  try {
-    tokenResult = await authClient.token();
-  } catch (error) {
-    throw new Error(error?.message || "Impossible de renouveler votre jeton de connexion.");
-  }
-  if (!tokenResult.error && typeof tokenResult.data?.token === "string" && tokenResult.data.token) {
-    return tokenResult.data.token;
-  }
+  const sessionToken = getAccessTokenFromSessionResult(sessionResult);
+  if (sessionToken) return sessionToken;
+
+  // Retry once after refreshing the session. Never send the opaque
+  // Better Auth session identifier as a bearer token.
+  token = await readTokenEndpoint();
+  if (token) return token;
 
   throw new Error(
-    tokenResult.error?.message ||
-    "Votre connexion est active, mais le service n'a pas fourni de jeton. Réessayez.",
+    lastTokenError?.message ||
+    "Votre session est active, mais Neon Auth n'a pas retourné de jeton JWT. Réessayez.",
   );
 }
 
@@ -79,5 +92,5 @@ export const emailOtp = managedClient ? {
   forgetPassword: (email) =>
     managedClient.emailOtp.requestPasswordReset({ email }),
   resetPassword: (email, otp, password) =>
-    managedClient.emailOtp.resetPassword({ email, otp, password }),
+    managedClient.emailOtp.resetPassword({ email, otp, newPassword: password }),
 } : null;
