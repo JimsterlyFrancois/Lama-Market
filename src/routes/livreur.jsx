@@ -2,6 +2,7 @@ import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { getPreciseCurrentPosition,isPrecisePosition,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
 import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl,updateCourierLiveLocation } from "../lib/commerce";
 export const Route=createFileRoute("/livreur")({component:CourierPage});
 
@@ -16,8 +17,16 @@ function CourierPage(){
  const hasActiveDelivery=rows.some(row=>row.status==="in_transit");
  useEffect(()=>{
   if(!hasActiveDelivery||typeof navigator==="undefined"||!navigator.geolocation)return undefined;
-  let lastSentAt=0,sending=false;
+  let lastSentAt=0,sending=false,precisionWarningShown=false;
   const watchId=navigator.geolocation.watchPosition(async position=>{
+   if(!isPrecisePosition(position,MAX_GPS_ACCURACY_METERS)){
+    if(!precisionWarningShown){
+     precisionWarningShown=true;
+     setMessage("Le GPS ne fournit qu'une position approximative ("+formatPositionAccuracy(position.coords?.accuracy)+"). Le suivi attend une précision de 1 km ou moins.");
+    }
+    return;
+   }
+   precisionWarningShown=false;
    const now=Date.now();
    if(sending||now-lastSentAt<15000)return;
    sending=true;lastSentAt=now;
@@ -27,12 +36,13 @@ function CourierPage(){
      token,latitude:position.coords.latitude,longitude:position.coords.longitude,
      accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
     }});
+    setMessage("");
    }catch{
     setMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");
    }finally{sending=false;}
   },()=>{
-   setMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation.");
-  },{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+   setMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation précise.");
+  },{enableHighAccuracy:true,maximumAge:0,timeout:25000});
   return ()=>navigator.geolocation.clearWatch(watchId);
  },[hasActiveDelivery]);
  async function update(id,payload){
@@ -75,17 +85,7 @@ function Delivery({item,busy,onUpdate}){
     if(typeof navigator==="undefined"||!navigator.geolocation){
      throw new Error("La géolocalisation GPS est obligatoire pour démarrer une livraison sur cet appareil.");
     }
-    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
-     resolve,
-     error=>reject(new Error(
-      error.code===1
-       ?"Autorisez la géolocalisation GPS dans les paramètres du téléphone pour démarrer cette livraison."
-       :error.code===3
-        ?"Le GPS ne répond pas. Activez la localisation et réessayez."
-        :"Position GPS indisponible. Le démarrage de la livraison est bloqué jusqu'à l'obtention d'une position."
-     )),
-     {enableHighAccuracy:true,maximumAge:0,timeout:30000},
-    ));
+    const position=await getPreciseCurrentPosition();
     if(!Number.isFinite(position.coords.latitude)||!Number.isFinite(position.coords.longitude)){
      throw new Error("Aucune position GPS valide reçue. La livraison ne peut pas démarrer.");
     }
