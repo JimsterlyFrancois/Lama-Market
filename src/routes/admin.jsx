@@ -495,7 +495,7 @@ function AdminPage(){
         <strong>{person.courier_name}</strong>
         <small>{person.courier_phone||"Téléphone non renseigné"}</small>
         <small>{person.active_deliveries} livraison(s) · {(person.order_numbers||[]).join(", ")}</small>
-        <span>{person.recorded_at?"Position GPS reçue":"GPS en attente"}</span>
+        <span>{!person.recorded_at?"GPS en attente":Date.now()-new Date(person.recorded_at).getTime()>60000?"Dernière position ancienne":"Position actualisée"}</span>
        </button>)}
       </div>
       <div className="field-courier-detail">
@@ -507,7 +507,9 @@ function AdminPage(){
           <p className="muted-note">Dernière position reçue : {new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")}{selectedFieldCourierData.accuracy_m!=null?" · Précision GPS ±"+Math.round(Number(selectedFieldCourierData.accuracy_m))+" m":""}</p>
           <a className="text-button" href={"https://www.openstreetmap.org/?mlat="+selectedFieldCourierData.latitude+"&mlon="+selectedFieldCourierData.longitude+"#map=16/"+selectedFieldCourierData.latitude+"/"+selectedFieldCourierData.longitude} target="_blank" rel="noreferrer">Ouvrir dans OpenStreetMap</a>
          </>
-         : <p className="muted-note">Le livreur est en cours de livraison, mais aucune position GPS n'a encore été reçue.</p>}
+         : <p className="muted-note">{selectedFieldCourierData.recorded_at
+          ?"Dernière position reçue le "+new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")+". Aucune actualisation GPS depuis plus d'une minute ; cette ancienne position n'est pas affichée."
+          :"Le livreur est en cours de livraison, mais aucune position GPS n'a encore été reçue."}</p>}
        </>}
       </div>
      </div>}
