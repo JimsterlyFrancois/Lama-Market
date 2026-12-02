@@ -989,9 +989,9 @@ export const getMyAccessContext = createServerFn({ method: "GET" }).validator((d
   const adminEmail = process.env.LAMA_MARKET_ADMIN_EMAIL?.trim().toLowerCase();
   if (account.email && adminEmail && account.email.toLowerCase() === adminEmail && !roles.has("admin")) {
     await db.query(
-      "insert into public.user_roles(user_id,role,is_active) values($1,'admin',true)
+      `insert into public.user_roles(user_id,role,is_active) values($1,'admin',true)
        on conflict(user_id,role) do update set is_active=true
-       where public.user_roles.is_active IS DISTINCT FROM true",
+       where public.user_roles.is_active IS DISTINCT FROM true`,
       [user.id],
     );
     roles.add("admin");
