@@ -19,11 +19,6 @@ export function formatPositionAccuracy(accuracyMeters) {
 }
 
 /**
- * Wait for a recent, sufficiently precise browser location.
- * watchPosition lets the device improve an initial IP/Wi-Fi estimate instead
- * of immediately accepting a stale or city-level position.
- */
-/**
  * Capture a position for the administration map preview.
  * Coordinates are surfaced as soon as the browser provides them; the best
  * available reading is returned after the precision threshold or timeout.
@@ -108,6 +103,11 @@ export function getPositionForPreview({
   });
 }
 
+/**
+ * Wait for a recent, sufficiently precise browser location.
+ * watchPosition lets the device improve an initial IP/Wi-Fi estimate instead
+ * of immediately accepting a stale or city-level position.
+ */
 export function getPreciseCurrentPosition({
   maxAccuracyMeters = MAX_GPS_ACCURACY_METERS,
   timeoutMs = 25000,
