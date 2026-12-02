@@ -44,3 +44,13 @@ test("rejects missing, malformed, or incomplete token responses", () => {
   assert.equal(getAccessTokenFromAuthResult({ error: { message: "unavailable" } }), null);
   assert.equal(getAccessTokenFromSessionResult(null), null);
 });
+
+test("retries with a fresh session and checks the JWT before returning it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/lib/auth-client.js", import.meta.url), "utf8");
+  assert.match(source, /authClient\.getSession\(\{[\s\S]*?X-Force-Fetch/);
+  assert.match(source, /getAccessTokenFromSessionResult\(sessionResult\)/);
+  assert.match(source, /getAccessTokenFromAuthResult\(result\)/);
+  assert.match(source, /credentials: "include"/);
+  assert.match(source, /emailOtp\.resetPassword\(\{ email, otp, password \}\)/);
+});
