@@ -65,7 +65,7 @@ export function getPositionForPreview({maxAccuracyMeters=MAX_GPS_ACCURACY_METERS
     const cleanup=()=>{if(timeoutId!==null)clearTimeout(timeoutId);if(stopWatching)void stopWatching();};
     const finish=(callback,value)=>{if(settled)return;settled=true;cleanup();callback(value);};
     timeoutId=setTimeout(()=>{
-      if(bestPosition){finish(resolve,bestPosition);return;}
+      if(bestPosition){finish(resolve, bestPosition);return;}
       finish(reject,new Error("Aucun signal GPS n'a été reçu. Activez le GPS de l'appareil, sortez à ciel ouvert et réessayez."));
     },timeoutMs);
     startPositionWatch(position=>{
@@ -74,7 +74,7 @@ export function getPositionForPreview({maxAccuracyMeters=MAX_GPS_ACCURACY_METERS
       if(!bestPosition||accuracy<getPositionAccuracy(bestPosition)){
         bestPosition=position;try{onPosition?.(position);}catch{}
       }
-      if(accuracy<=maxAccuracyMeters)finish(resolve,position);
+      if (accuracy <= maxAccuracyMeters)finish(resolve,position);
     },error=>{
       if(error?.code===1)finish(reject,new Error(error?.message||"Autorisez la localisation précise dans les réglages de l'appareil."));
     },{ enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs })
