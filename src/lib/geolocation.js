@@ -77,7 +77,7 @@ export function getPositionForPreview({maxAccuracyMeters=MAX_GPS_ACCURACY_METERS
       if(accuracy<=maxAccuracyMeters)finish(resolve,position);
     },error=>{
       if(error?.code===1)finish(reject,new Error(error?.message||"Autorisez la localisation précise dans les réglages de l'appareil."));
-    },{enableHighAccuracy:true,maximumAge:0,timeout:timeoutMs})
+    },{ enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs })
     .then(stop=>{if(settled)void stop();else stopWatching=stop;})
     .catch(error=>finish(reject,new Error(error?.message||"Impossible de démarrer le GPS de l'appareil.")));
   });
@@ -101,7 +101,7 @@ export function getPreciseCurrentPosition({maxAccuracyMeters=MAX_GPS_ACCURACY_ME
       if(accuracy<=maxAccuracyMeters)finish(resolve,position);
     },error=>{
       if(error?.code===1)finish(reject,new Error(error?.message||"Autorisez la localisation précise dans les réglages de l'appareil."));
-    },{enableHighAccuracy:true,maximumAge:0,timeout:timeoutMs,minimumUpdateIntervalMs:3000})
+    },{ enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs, minimumUpdateIntervalMs: 3000 })
     .then(stop=>{if(settled)void stop();else stopWatching=stop;})
     .catch(error=>finish(reject,new Error(error?.message||"Impossible de démarrer le GPS de l'appareil.")));
   });
