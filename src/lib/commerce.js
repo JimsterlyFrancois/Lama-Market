@@ -381,7 +381,7 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
   const courier=await requireRole(data.token,["courier"]);
   const allowed=["preparing","in_transit","delivered","failed","returned"];
   if(!allowed.includes(data.status)) fail("Statut de livraison invalide.");
-  const gpsLocation=data.status==="in_transit"&&data.location?readLiveLocation(data.location):null;
+  const gpsLocation=data.status==="in_transit"?readLiveLocation(data.location):null;
   const db=await getDb();
   const client=await db.connect();
   try{
