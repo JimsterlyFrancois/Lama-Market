@@ -32,7 +32,15 @@
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
         "silent": true
+      },
+      "nsis": {
+        "installMode": "both",
+        "createDesktopShortcut": true,
+        "createStartMenuShortcut": true
       }
-    }
+    },
+    "icon": [
+      "icons/lama-market.ico"
+    ]
   }
 }

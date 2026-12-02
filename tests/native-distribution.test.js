@@ -16,6 +16,8 @@ test("Windows package builds an NSIS setup executable",async()=>{
  const config=JSON.parse(await read("../src-tauri/tauri.conf.json"));
  const workflow=await read("../.github/workflows/windows-installer.yml");
  assert.equal(config.productName,"Lama Market");assert.equal(config.bundle.targets[0],"nsis");
+ assert.deepEqual(config.bundle.icon,["icons/lama-market.ico"]);
+ assert.equal(config.bundle.windows.nsis.installMode,"both");
  assert.equal(config.app.windows[0].url,"https://lama-market.vercel.app");
  assert.match(workflow,/windows-latest/);assert.match(workflow,/desktop:build/);assert.match(workflow,/bundle\/nsis\/\*\.exe/);
 });
