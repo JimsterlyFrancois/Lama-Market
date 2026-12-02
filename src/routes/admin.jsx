@@ -3,7 +3,7 @@ import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getPreciseCurrentPosition,formatPositionAccuracy } from "../lib/geolocation";
+import { getPositionForPreview,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
@@ -41,10 +41,12 @@ function courierMapEmbedUrl(courier){
   "&layer=mapnik&marker="+latitude+","+longitude;
 }
 
-function storeLocationEmbedUrl(location){
+function storeLocationEmbedUrl(location,accuracyMeters){
  if(!location||location.latitude==null||location.longitude==null)return "";
- const latitude=Number(location.latitude),longitude=Number(location.longitude),span=0.006;
- if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return "";
+ const latitude=Number(location.latitude),longitude=Number(location.longitude);
+ if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)return "";
+ const accuracy=Number(accuracyMeters);
+ const span=Math.min(0.25,Math.max(0.006,Number.isFinite(accuracy)&&accuracy>0?accuracy/111000:0.006));
  return "https://www.openstreetmap.org/export/embed.html?bbox="+
   [longitude-span,latitude-span,longitude+span,latitude+span].map(value=>value.toFixed(5)).join("%2C")+
   "&layer=mapnik&marker="+latitude+","+longitude;
@@ -69,6 +71,7 @@ function AdminPage(){
  const [fieldCouriers,setFieldCouriers]=useState([]),[selectedFieldCourier,setSelectedFieldCourier]=useState(""),[fieldLoading,setFieldLoading]=useState(false),[fieldError,setFieldError]=useState("");
  const [dailyRouteReports,setDailyRouteReports]=useState([]),[dailyRouteReportError,setDailyRouteReportError]=useState("");
  const [storeLocation,setStoreLocation]=useState({label:"Lama Market",latitude:"",longitude:""}),[storeLocationBusy,setStoreLocationBusy]=useState(false),[storeLocationCaptureNote,setStoreLocationCaptureNote]=useState("");
+ const [storeLocationAccuracy,setStoreLocationAccuracy]=useState(null);
 
  const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
  async function load(){
@@ -119,6 +122,7 @@ function AdminPage(){
      const appearance=byKey.appearance.value;
      setCoverUrl(appearance.heroCoverUrl||"");
      setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
+     setStoreLocationAccuracy(null);
     }
     if(isReady("categories"))setCategories(byKey.categories.value);
     if(isReady("customers"))setCustomers(byKey.customers.value);
@@ -301,16 +305,38 @@ function AdminPage(){
   finally{setBusy(false);event.target.value="";}
  }
  async function captureStoreLocation(){
-  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche d'une position GPS précise pour la boutique…");
+  setStoreLocationBusy(true);
+  setStoreLocationAccuracy(null);
+  setStoreLocationCaptureNote("Localisation active : les coordonnées et l'aperçu se mettront à jour dès réception du premier relevé GPS…");
   try{
-   const position=await getPreciseCurrentPosition();
+   const position=await getPositionForPreview({
+    onPosition:(reading)=>{
+     const latitude=Number(reading.coords.latitude),longitude=Number(reading.coords.longitude);
+     setStoreLocation(current=>({...current,latitude:String(latitude),longitude:String(longitude)}));
+     setStoreLocationAccuracy(Number(reading.coords.accuracy));
+     setStoreLocationCaptureNote("Aperçu GPS actualisé ("+formatPositionAccuracy(reading.coords.accuracy)+"). Recherche d'une meilleure précision…");
+    },
+   });
    const latitude=Number(position.coords.latitude),longitude=Number(position.coords.longitude);
-   if(!Number.isFinite(latitude)||!Number.isFinite(longitude))throw new Error("La position GPS reçue est invalide.");
+   if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180){
+    throw new Error("La position GPS reçue est invalide.");
+   }
+   const accuracy=Number(position.coords.accuracy);
    setStoreLocation(current=>({...current,latitude:String(latitude),longitude:String(longitude)}));
-   setStoreLocationCaptureNote("Position GPS capturée ("+formatPositionAccuracy(position.coords.accuracy)+"). Vérifiez le point sur la carte, puis enregistrez.");
+   setStoreLocationAccuracy(accuracy);
+   setStoreLocationCaptureNote(
+    accuracy<=MAX_GPS_ACCURACY_METERS
+     ?"Position GPS capturée ("+formatPositionAccuracy(accuracy)+"). Vérifiez le point sur la carte, puis enregistrez."
+     :"Aperçu actualisé, mais la position reste approximative ("+formatPositionAccuracy(accuracy)+"). Ajustez le point ou confirmez explicitement avant l'enregistrement.",
+   );
   }catch(error){
-   setStoreLocationCaptureNote(error.message||"Impossible de lire une position GPS fiable.");
+   setStoreLocationCaptureNote(error.message||"Impossible de lire la position GPS.");
   }finally{setStoreLocationBusy(false);}
+ }
+ function updateStoreLocationCoordinate(field,value){
+  setStoreLocation(current=>({...current,[field]:value}));
+  setStoreLocationAccuracy(null);
+  setStoreLocationCaptureNote("Coordonnées modifiées manuellement. Vérifiez le point sur la carte avant l'enregistrement.");
  }
  async function saveStoreLocation(event){
   event.preventDefault();
@@ -318,6 +344,12 @@ function AdminPage(){
   if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180){
    setMessage("Saisissez ou capturez des coordonnées valides avant d'enregistrer.");
    return;
+  }
+  if(storeLocationAccuracy!==null&&storeLocationAccuracy>MAX_GPS_ACCURACY_METERS){
+   const confirmed=window.confirm(
+    "La dernière position GPS reste approximative ("+formatPositionAccuracy(storeLocationAccuracy)+"). Vérifiez le point sur la carte. Enregistrer malgré cette incertitude ?",
+   );
+   if(!confirmed)return;
   }
   await act(adminSaveStoreLocation,{label:storeLocation.label,latitude,longitude},"Position officielle de Lama Market enregistrée.");
  }
@@ -432,22 +464,25 @@ function AdminPage(){
      <label>Choisir l’image de couverture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadCover} disabled={busy}/></label>
     </section>
     <section className="commerce-panel" data-admin-panel="settings" hidden={activeTab!=="settings"}>
-     <div className="admin-cover-heading"><div><h2>Position officielle de Lama Market</h2><p>L'ADM choisit le point exact de la boutique. Les acheteurs utiliseront ensuite leur propre GPS pour obtenir l'itinéraire vers ce point.</p></div></div>
-     <form className="account-form" onSubmit={saveStoreLocation}>
-      <label>Nom du lieu<input value={storeLocation.label} maxLength={120} onChange={e=>setStoreLocation({...storeLocation,label:e.target.value})} placeholder="Lama Market"/></label>
-      <div className="address-actions">
-       <button type="button" className="account-submit" disabled={storeLocationBusy} onClick={captureStoreLocation}>{storeLocationBusy?"Recherche GPS…":"Utiliser ma position GPS actuelle"}</button>
-      </div>
-      {storeLocationCaptureNote&&<p className="muted-note" role="status">{storeLocationCaptureNote}</p>}
-      <div className="form-two">
-       <label>Latitude<input type="number" step="any" min="-90" max="90" required value={storeLocation.latitude} onChange={e=>setStoreLocation({...storeLocation,latitude:e.target.value})}/></label>
-       <label>Longitude<input type="number" step="any" min="-180" max="180" required value={storeLocation.longitude} onChange={e=>setStoreLocation({...storeLocation,longitude:e.target.value})}/></label>
-      </div>
-      {storeLocationEmbedUrl(storeLocation)&&<iframe className="store-location-admin-map" title="Position choisie pour Lama Market" src={storeLocationEmbedUrl(storeLocation)} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>}
-      <button className="account-submit" disabled={busy||storeLocationBusy||!storeLocation.latitude||!storeLocation.longitude}>Enregistrer la position officielle</button>
-     </form>
-     <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
-    </section>
+      <div className="admin-cover-heading"><div><h2>Position officielle de Lama Market</h2><p>Capturez la position depuis l'appareil ADM : les coordonnées et la carte d'aperçu suivent immédiatement le relevé GPS. Les acheteurs utiliseront ensuite leur propre GPS pour obtenir l'itinéraire vers ce point.</p></div></div>
+      <form className="account-form" onSubmit={saveStoreLocation}>
+       <label>Nom du lieu<input value={storeLocation.label} maxLength={120} onChange={e=>setStoreLocation(current=>({...current,label:e.target.value}))} placeholder="Lama Market"/></label>
+       <div className="address-actions">
+        <button type="button" className="account-submit" disabled={storeLocationBusy} onClick={captureStoreLocation}>{storeLocationBusy?"Localisation en direct…":"Utiliser ma position GPS actuelle"}</button>
+       </div>
+       {storeLocationCaptureNote&&<p className="muted-note" role="status" aria-live="polite">{storeLocationCaptureNote}</p>}
+       <div className="form-two">
+        <label>Latitude<input type="number" step="any" min="-90" max="90" required value={storeLocation.latitude} onChange={e=>updateStoreLocationCoordinate("latitude",e.target.value)}/></label>
+        <label>Longitude<input type="number" step="any" min="-180" max="180" required value={storeLocation.longitude} onChange={e=>updateStoreLocationCoordinate("longitude",e.target.value)}/></label>
+       </div>
+       {storeLocationEmbedUrl(storeLocation,storeLocationAccuracy)&&<>
+        <iframe key={storeLocation.latitude+","+storeLocation.longitude+","+String(storeLocationAccuracy??"")} className="store-location-admin-map" title="Aperçu GPS de la position choisie pour Lama Market" src={storeLocationEmbedUrl(storeLocation,storeLocationAccuracy)} loading="eager" referrerPolicy="no-referrer-when-downgrade"/>
+        {storeLocationAccuracy!==null&&<p className="muted-note">Précision du dernier relevé : {formatPositionAccuracy(storeLocationAccuracy)}{storeLocationAccuracy>MAX_GPS_ACCURACY_METERS?" · position approximative, vérification nécessaire avant validation.":" · précision suffisante pour l'enregistrement."}</p>}
+       </>}
+       <button className="account-submit" disabled={busy||storeLocationBusy||!storeLocation.latitude||!storeLocation.longitude}>Enregistrer la position officielle</button>
+      </form>
+      <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
+     </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
      <Stat label="Recettes encaissées" value={money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.lowStock.length}/>

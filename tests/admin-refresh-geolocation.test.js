@@ -33,15 +33,20 @@ test("admin role checks do not rewrite an already active role", async () => {
   assert.match(commerce, /where public\.user_roles\.is_active IS DISTINCT FROM true/);
 });
 
-test("all GPS entry points reject approximate city-level positions", async () => {
+test("buyer and courier tracking require precision while admin preview accepts and labels a coarse fix", async () => {
   const home = await read("../src/routes/index.jsx");
   const admin = await read("../src/routes/admin.jsx");
   const courier = await read("../src/routes/livreur.jsx");
+  const geolocation = await read("../src/lib/geolocation.js");
   const server = await read("../src/lib/commerce.js");
-  for (const source of [home, admin, courier]) {
-    assert.match(source, /getPreciseCurrentPosition/);
-    assert.doesNotMatch(source, /getCurrentPosition\(/);
-  }
+  assert.match(home, /getPreciseCurrentPosition/);
+  assert.match(courier, /getPreciseCurrentPosition/);
   assert.match(courier, /isPrecisePosition/);
+  assert.match(admin, /getPositionForPreview/);
+  assert.match(admin, /setStoreLocationAccuracy/);
+  assert.match(admin, /storeLocationEmbedUrl\(storeLocation,storeLocationAccuracy\)/);
+  assert.match(admin, /window\.confirm/);
+  assert.match(geolocation, /onPosition\?\.\(position\)/);
+  assert.match(geolocation, /finish\(resolve, bestPosition\)/);
   assert.match(server, /accuracy > MAX_GPS_ACCURACY_METERS/);
 });
