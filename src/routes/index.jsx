@@ -9,6 +9,7 @@ import {
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { getPreciseCurrentPosition,formatPositionAccuracy } from "../lib/geolocation";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -78,40 +79,36 @@ function HomePage() {
       setDirectionsMessage("Lama Market n'a pas encore enregistré sa position officielle.");
       return;
     }
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setDirectionsMessage("La géolocalisation GPS n'est pas disponible sur cet appareil.");
+    const destinationLatitude = Number(storeLocation.latitude);
+    const destinationLongitude = Number(storeLocation.longitude);
+    if (!Number.isFinite(destinationLatitude) || destinationLatitude < -90 || destinationLatitude > 90 ||
+        !Number.isFinite(destinationLongitude) || destinationLongitude < -180 || destinationLongitude > 180) {
+      setDirectionsMessage("La position officielle de Lama Market n'est pas valide. Vérifiez les paramètres de la boutique.");
       return;
     }
+
     setDirectionsBusy(true);
-    setDirectionsMessage("Demande d'autorisation GPS…");
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const latitude = Number(position.coords.latitude);
-        const longitude = Number(position.coords.longitude);
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-          setDirectionsMessage("La position GPS reçue n'est pas valide.");
-          setDirectionsBusy(false);
-          return;
-        }
-        const route = [
-          latitude + "," + longitude,
-          Number(storeLocation.latitude) + "," + Number(storeLocation.longitude),
-        ].join(";");
-        const url = new URL("https://www.openstreetmap.org/directions");
-        url.searchParams.set("engine", "fossgis_osrm_car");
-        url.searchParams.set("route", route);
-        window.location.assign(url.toString());
-      },
-      (error) => {
-        setDirectionsBusy(false);
-        setDirectionsMessage(error.code === 1
-          ? "Autorisez la localisation GPS dans le navigateur pour obtenir l'itinéraire."
-          : error.code === 3
-            ? "Le GPS ne répond pas. Activez la localisation et réessayez."
-            : "Position GPS indisponible. Vérifiez les réglages de localisation.");
-      },
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 25000 },
-    );
+    setDirectionsMessage("Recherche d'une position GPS précise…");
+    try {
+      const position = await getPreciseCurrentPosition();
+      const latitude = Number(position.coords.latitude);
+      const longitude = Number(position.coords.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        throw new Error("La position GPS reçue n'est pas valide.");
+      }
+      setDirectionsMessage("Position confirmée (" + formatPositionAccuracy(position.coords.accuracy) + "). Ouverture de l'itinéraire…");
+      const route = [
+        latitude + "," + longitude,
+        destinationLatitude + "," + destinationLongitude,
+      ].join(";");
+      const url = new URL("https://www.openstreetmap.org/directions");
+      url.searchParams.set("engine", "fossgis_osrm_car");
+      url.searchParams.set("route", route);
+      window.location.assign(url.toString());
+    } catch (error) {
+      setDirectionsBusy(false);
+      setDirectionsMessage(error.message || "Position GPS indisponible. Vérifiez les réglages de localisation.");
+    }
   }
 
   useEffect(() => {
