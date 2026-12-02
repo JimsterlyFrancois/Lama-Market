@@ -34,9 +34,7 @@
         "silent": true
       },
       "nsis": {
-        "installMode": "both",
-        "createDesktopShortcut": true,
-        "createStartMenuShortcut": true
+        "installMode": "both"
       }
     },
     "icon": [
