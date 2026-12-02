@@ -23,6 +23,91 @@ export function formatPositionAccuracy(accuracyMeters) {
  * watchPosition lets the device improve an initial IP/Wi-Fi estimate instead
  * of immediately accepting a stale or city-level position.
  */
+/**
+ * Capture a position for the administration map preview.
+ * Coordinates are surfaced as soon as the browser provides them; the best
+ * available reading is returned after the precision threshold or timeout.
+ * The caller must label coarse readings and obtain confirmation before saving.
+ */
+export function getPositionForPreview({
+  maxAccuracyMeters = MAX_GPS_ACCURACY_METERS,
+  timeoutMs = 25000,
+  onPosition,
+} = {}) {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      reject(new Error("La géolocalisation n'est pas disponible sur cet appareil."));
+      return;
+    }
+
+    let watchId = null;
+    let timeoutId = null;
+    let bestPosition = null;
+    let settled = false;
+
+    const cleanup = () => {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    };
+
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          const latitude = Number(position?.coords?.latitude);
+          const longitude = Number(position?.coords?.longitude);
+          const accuracy = getPositionAccuracy(position);
+          if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+              !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+              accuracy === null) return;
+
+          if (!bestPosition || accuracy < getPositionAccuracy(bestPosition)) {
+            bestPosition = position;
+            try {
+              onPosition?.(position);
+            } catch {
+              // A preview callback must never break the underlying GPS watch.
+            }
+          }
+
+          if (accuracy <= maxAccuracyMeters) {
+            finish(resolve, position);
+          }
+        },
+        (error) => {
+          if (error?.code === 1) {
+            finish(reject, new Error(
+              "Autorisez la localisation dans les réglages de l'appareil et du navigateur.",
+            ));
+          }
+          // Keep waiting for a usable reading after transient GPS errors.
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs },
+      );
+
+      timeoutId = setTimeout(() => {
+        if (bestPosition) {
+          finish(resolve, bestPosition);
+          return;
+        }
+        finish(reject, new Error(
+          "Aucune coordonnée GPS n'a été reçue. Activez la localisation de l'appareil et réessayez.",
+        ));
+      }, timeoutMs);
+    } catch {
+      finish(reject, new Error(
+        "Impossible de démarrer la géolocalisation. Vérifiez les autorisations du navigateur.",
+      ));
+    }
+  });
+}
+
 export function getPreciseCurrentPosition({
   maxAccuracyMeters = MAX_GPS_ACCURACY_METERS,
   timeoutMs = 25000,
