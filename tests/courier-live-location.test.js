@@ -24,7 +24,10 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   assert.match(admin, /openstreetmap\.org\/export\/embed\.html/);
   assert.match(courier, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(courier, /navigator\.geolocation\.watchPosition/);
-  assert.match(courier, /GPS est facultatif/);
+  assert.match(courier, /GPS est obligatoire pour démarrer/);
+  assert.match(courier, /Autorisez la géolocalisation GPS/);
+  assert.match(commerce, /data\.status==="in_transit"\?readLiveLocation\(data\.location\):null/);
+  assert.doesNotMatch(courier, /La livraison peut continuer sans partage de position/);
 });
 
 test("customer order screens never receive or request private live GPS data", async () => {
