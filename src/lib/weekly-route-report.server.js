@@ -217,11 +217,13 @@ export async function generateWeeklyDeliveryRouteReport() {
     if (!locked) return { skipped: true, reason: "report_generation_already_running" };
 
     const bounds = await client.query(
-      `with day_boundary as (
-         select date_trunc('day', now() at time zone 'America/Port-au-Prince')
-           at time zone 'America/Port-au-Prince' period_end
+      `with local_boundary as (
+         select date_trunc('day', now() at time zone 'America/Port-au-Prince') local_end
        )
-       select period_end - interval '7 days' period_start, period_end from day_boundary`,
+       select
+         (local_end - interval '7 days') at time zone 'America/Port-au-Prince' period_start,
+         local_end at time zone 'America/Port-au-Prince' period_end
+       from local_boundary`,
     );
     const periodStart = bounds.rows[0].period_start;
     const periodEnd = bounds.rows[0].period_end;
