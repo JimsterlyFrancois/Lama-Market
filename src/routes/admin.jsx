@@ -7,7 +7,7 @@ import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
  adminUpdateProduct,adminArchiveProduct,getStorefrontSettings,getCoverImageUploadUrl,saveStorefrontCover,
- adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,
+ adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,getAdminFieldCouriers,
  adminListStaff,adminAddStaff,adminUpdateStaff,
  adminListCoupons,adminUpsertCoupon,adminArchiveCoupon,adminAddProductImage,
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
@@ -20,7 +20,7 @@ const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
 const emptyProduct={name:"",category:"",price:"",oldPrice:"",discountEndsAt:"",stock:"",lowStockThreshold:"5",description:"",imageUrl:"",imageKey:"",imageAttribution:"",sku:"",isActive:true};
 const ADMIN_TABS=[
  {id:"overview",label:"Vue d'ensemble"},{id:"products",label:"Produits"},{id:"orders",label:"Commandes"},
- {id:"delivery",label:"Livraisons"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
+ {id:"delivery",label:"Livraisons"},{id:"field",label:"Mes livreurs sur le terrain"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
  {id:"payments",label:"Paiements"},{id:"promotions",label:"Promotions"},{id:"inventory",label:"Inventaire"},
  {id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
 ];
@@ -29,6 +29,15 @@ const emptyCourier={email:"",displayName:"",phone:"",employmentType:"mandated"};
 const emptyStaff={email:"",displayName:"",phone:"",staffRole:"fulfillment"};
 const emptyCategory={name:"",slug:"",description:"",imageUrl:"",sortOrder:"0",isActive:true};
 const emptyCoupon={code:"",discountType:"percent",discountValue:"10",minimumOrder:"0",maxUses:"",startsAt:"",endsAt:"",isActive:true};
+
+function courierMapEmbedUrl(courier){
+ if(!courier||courier.latitude==null||courier.longitude==null)return "";
+ const latitude=Number(courier.latitude),longitude=Number(courier.longitude),span=0.008;
+ if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return "";
+ return "https://www.openstreetmap.org/export/embed.html?bbox="+
+  [longitude-span,latitude-span,longitude+span,latitude+span].map(value=>value.toFixed(5)).join("%2C")+
+  "&layer=mapnik&marker="+latitude+","+longitude;
+}
 
 function AdminPage(){
  const navigate=useNavigate();
@@ -46,6 +55,7 @@ function AdminPage(){
  const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
  const [productCode,setProductCode]=useState("");
  const [codeLookupBusy,setCodeLookupBusy]=useState(false);
+ const [fieldCouriers,setFieldCouriers]=useState([]),[selectedFieldCourier,setSelectedFieldCourier]=useState(""),[fieldLoading,setFieldLoading]=useState(false),[fieldError,setFieldError]=useState("");
 
  async function load(){
   try{
@@ -67,6 +77,28 @@ function AdminPage(){
  }
  useEffect(()=>{load();},[]);
  useRealtimeSync(load);
+ useEffect(()=>{
+  if(activeTab!=="field")return undefined;
+  let alive=true;
+  const refresh=async(silent=false)=>{
+   if(!silent)setFieldLoading(true);
+   try{
+    const token=await getAccessToken();
+    const rows=await getAdminFieldCouriers({data:{token}});
+    if(!alive)return;
+    setFieldCouriers(rows);
+    setSelectedFieldCourier(current=>rows.some(row=>row.courier_id===current)?current:(rows[0]?.courier_id||""));
+    setFieldError("");
+   }catch(error){
+    if(alive)setFieldError(error.message||"Le suivi GPS est momentanément indisponible.");
+   }finally{
+    if(alive&&!silent)setFieldLoading(false);
+   }
+  };
+  refresh();
+  const timer=window.setInterval(()=>refresh(true),15000);
+  return ()=>{alive=false;window.clearInterval(timer);};
+ },[activeTab]);
  async function act(fn,payload,success="Modification enregistrée."){
   setBusy(true);setMessage("");
   try{const token=await getAccessToken();await fn({data:{token,...payload}});setMessage(success);await load();return true;}
@@ -234,6 +266,7 @@ function AdminPage(){
   if(ok)await load();
  }
 
+ const selectedFieldCourierData=fieldCouriers.find(row=>row.courier_id===selectedFieldCourier)||null;
  return <main className="commerce-page">
   <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
@@ -445,6 +478,39 @@ function AdminPage(){
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Suivi des livraisons</h2>
      {deliveries.map(d=><div className="table-line" key={d.id}><span><strong>{d.order_number}</strong><small>{d.address_snapshot?.recipientName} · {d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}, {d.address_snapshot?.city} · {d.status}</small></span><span>{d.courier_name||"Non attribuée"}</span>{d.proof_url&&<span>Preuve ajoutée</span>}</div>)}
+    </section>
+
+    <section className="commerce-panel" data-admin-panel="field" hidden={activeTab!=="field"}>
+     <div className="staff-section-heading">
+      <div><span className="section-kicker">LOCALISATION GPS PRIVÉE</span><h2>Mes livreurs sur le terrain</h2></div>
+      <span className="staff-count">{fieldCouriers.length}</span>
+     </div>
+     <p className="muted-note">Seuls les livreurs ayant démarré une livraison apparaissent ici. La carte est réservée à l'administration ; aucune position GPS n'est affichée au client.</p>
+     {fieldError&&<div className="form-message" role="status">{fieldError}</div>}
+     {fieldLoading&&<p className="muted-note">Chargement des livreurs sur le terrain…</p>}
+     {!fieldCouriers.length&&!fieldLoading&&!fieldError&&<p className="muted-note">Aucun livreur en cours de livraison. Un livreur apparaîtra ici après avoir démarré une livraison et autorisé le GPS.</p>}
+     {fieldCouriers.length>0&&<div className="field-courier-layout">
+      <div className="field-courier-list" aria-label="Livreurs en cours de livraison">
+       {fieldCouriers.map(person=><button type="button" key={person.courier_id} className={selectedFieldCourier===person.courier_id?"field-courier-choice active":"field-courier-choice"} aria-pressed={selectedFieldCourier===person.courier_id} onClick={()=>setSelectedFieldCourier(person.courier_id)}>
+        <strong>{person.courier_name}</strong>
+        <small>{person.courier_phone||"Téléphone non renseigné"}</small>
+        <small>{person.active_deliveries} livraison(s) · {(person.order_numbers||[]).join(", ")}</small>
+        <span>{person.recorded_at?"Position GPS reçue":"GPS en attente"}</span>
+       </button>)}
+      </div>
+      <div className="field-courier-detail">
+       {selectedFieldCourierData&&<>
+        <div className="staff-section-heading"><div><h3>{selectedFieldCourierData.courier_name}</h3><p className="muted-note">Commandes actives : {(selectedFieldCourierData.order_numbers||[]).join(", ")}</p></div></div>
+        {selectedFieldCourierData.latitude!=null&&selectedFieldCourierData.longitude!=null
+         ? <>
+          <iframe className="field-courier-map" title={"Position GPS de "+selectedFieldCourierData.courier_name} src={courierMapEmbedUrl(selectedFieldCourierData)} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>
+          <p className="muted-note">Dernière position reçue : {new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")}{selectedFieldCourierData.accuracy_m!=null?" · Précision GPS ±"+Math.round(Number(selectedFieldCourierData.accuracy_m))+" m":""}</p>
+          <a className="text-button" href={"https://www.openstreetmap.org/?mlat="+selectedFieldCourierData.latitude+"&mlon="+selectedFieldCourierData.longitude+"#map=16/"+selectedFieldCourierData.latitude+"/"+selectedFieldCourierData.longitude} target="_blank" rel="noreferrer">Ouvrir dans OpenStreetMap</a>
+         </>
+         : <p className="muted-note">Le livreur est en cours de livraison, mais aucune position GPS n'a encore été reçue.</p>}
+       </>}
+      </div>
+     </div>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>
