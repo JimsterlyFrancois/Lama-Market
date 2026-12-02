@@ -105,6 +105,40 @@ async function renderRoutePdf({ periodStart, periodEnd, points, events }) {
       .text("Dernier point : " + localDateTime(last.recorded_at) + " (heure d'Haïti)");
     document.moveDown(0.3);
 
+    if (document.y + 175 > document.page.height - document.page.margins.bottom) document.addPage();
+    document.font("Helvetica-Bold").fontSize(8).fillColor("#171717").text("Trace schématique du parcours");
+    const mapLeft = 42;
+    const mapTop = document.y + 5;
+    const mapWidth = 510;
+    const mapHeight = 118;
+    const mapPadding = 12;
+    const latitudes = routePoints.map((point) => Number(point.latitude));
+    const longitudes = routePoints.map((point) => Number(point.longitude));
+    const minLat = Math.min(...latitudes), maxLat = Math.max(...latitudes);
+    const minLon = Math.min(...longitudes), maxLon = Math.max(...longitudes);
+    const latSpan = Math.max(maxLat - minLat, 0.00001);
+    const lonSpan = Math.max(maxLon - minLon, 0.00001);
+    const plotted = routePoints.map((point) => ({
+      x: mapLeft + mapPadding + ((Number(point.longitude) - minLon) / lonSpan) * (mapWidth - mapPadding * 2),
+      y: mapTop + mapPadding + ((maxLat - Number(point.latitude)) / latSpan) * (mapHeight - mapPadding * 2),
+    }));
+    document.save();
+    document.lineWidth(0.7).strokeColor("#c7c7c7").rect(mapLeft, mapTop, mapWidth, mapHeight).stroke();
+    if (plotted.length > 1) {
+      document.lineWidth(2).strokeColor("#176b45").moveTo(plotted[0].x, plotted[0].y);
+      for (const coordinate of plotted.slice(1)) document.lineTo(coordinate.x, coordinate.y);
+      document.stroke();
+    }
+    if (plotted.length) {
+      document.fillColor("#176b45").circle(plotted[0].x, plotted[0].y, 3.5).fill();
+      document.fillColor("#b42318").circle(plotted[plotted.length - 1].x, plotted[plotted.length - 1].y, 3.5).fill();
+    }
+    document.restore();
+    document.y = mapTop + mapHeight + 12;
+    document.font("Helvetica").fontSize(7).fillColor("#555555")
+      .text("Départ : vert | Dernière position : rouge | Schéma relatif, non cartographique.");
+    document.moveDown(0.3);
+
     for (let i = 0; i < routePoints.length; i += 1) {
       const point = routePoints[i];
       const requiredHeight = 75;
@@ -242,10 +276,10 @@ export async function generateWeeklyDeliveryRouteReport() {
     const emailFrom = process.env.LAMA_MARKET_FROM_EMAIL;
     let emailStatus = "not_configured";
     let emailRecipientCount = 0;
-    if (emailApiKey && emailFrom) {
+    const recipients = admins.rows.filter((admin) => admin.email);
+    if (emailApiKey && emailFrom && recipients.length) {
       let successCount = 0;
-      for (const admin of admins.rows) {
-        if (!admin.email) continue;
+      for (const admin of recipients) {
         try {
           await sendReportEmail({
             recipient: admin.email,
@@ -262,7 +296,7 @@ export async function generateWeeklyDeliveryRouteReport() {
         }
       }
       emailRecipientCount = successCount;
-      emailStatus = successCount === admins.rows.filter((admin) => admin.email).length
+      emailStatus = successCount === recipients.length
         ? "sent"
         : successCount > 0 ? "partial" : "failed";
     }
