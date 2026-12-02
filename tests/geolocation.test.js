@@ -6,6 +6,7 @@ import {
   getPositionAccuracy,
   getPositionForPreview,
   isPrecisePosition,
+  watchCurrentPosition,
 } from "../src/lib/geolocation.js";
 
 test("accepts only measured and sufficiently precise positions", () => {
@@ -89,6 +90,24 @@ test("admin preview stops early when a sufficiently accurate fix arrives", async
     assert.equal(isPrecisePosition(result), true);
   } finally {
     if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
+    else delete globalThis.navigator;
+  }
+});
+
+test("watchCurrentPosition preserves browser geolocation outside native Android", async () => {
+  const previousNavigator=Object.getOwnPropertyDescriptor(globalThis,"navigator");
+  const reading={coords:{latitude:19.75,longitude:-72.2,accuracy:620}};
+  let deliver,cleared=null;
+  Object.defineProperty(globalThis,"navigator",{configurable:true,value:{geolocation:{
+    watchPosition(onSuccess,_onError,options){assert.equal(options.enableHighAccuracy,true);deliver=onSuccess;return 41;},
+    clearWatch(id){cleared=id;}
+  }}});
+  try{
+    let received=null;
+    const stop=await watchCurrentPosition(position=>{received=position;},()=>{},{enableHighAccuracy:true,maximumAge:0});
+    deliver(reading);assert.equal(received,reading);stop();assert.equal(cleared,41);
+  }finally{
+    if(previousNavigator)Object.defineProperty(globalThis,"navigator",previousNavigator);
     else delete globalThis.navigator;
   }
 });

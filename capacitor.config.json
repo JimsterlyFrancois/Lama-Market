@@ -1,0 +1,12 @@
+{
+  "appId": "ht.lamamarket.app",
+  "appName": "Lama Market",
+  "webDir": "dist",
+  "server": {
+    "url": "https://lama-market.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "lama-market.vercel.app"
+    ]
+  }
+}

@@ -2,7 +2,7 @@ import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getPreciseCurrentPosition,isPrecisePosition,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
+import { getPreciseCurrentPosition,isPrecisePosition,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS,watchCurrentPosition } from "../lib/geolocation";
 import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl,updateCourierLiveLocation } from "../lib/commerce";
 export const Route=createFileRoute("/livreur")({component:CourierPage});
 
@@ -16,34 +16,27 @@ function CourierPage(){
  useRealtimeSync(load);
  const hasActiveDelivery=rows.some(row=>row.status==="in_transit");
  useEffect(()=>{
-  if(!hasActiveDelivery||typeof navigator==="undefined"||!navigator.geolocation)return undefined;
-  let lastSentAt=0,sending=false,precisionWarningShown=false;
-  const watchId=navigator.geolocation.watchPosition(async position=>{
+  if(!hasActiveDelivery)return undefined;
+  let alive=true,lastSentAt=0,sending=false,precisionWarningShown=false,stopWatching=null;
+  watchCurrentPosition(async position=>{
+   if(!alive)return;
    if(!isPrecisePosition(position,MAX_GPS_ACCURACY_METERS)){
-    if(!precisionWarningShown){
-     precisionWarningShown=true;
-     setMessage("Le GPS ne fournit qu'une position approximative ("+formatPositionAccuracy(position.coords?.accuracy)+"). Le suivi attend une précision de 1 km ou moins.");
-    }
+    if(!precisionWarningShown){precisionWarningShown=true;setMessage("Le GPS ne fournit qu'une position approximative ("+formatPositionAccuracy(position.coords?.accuracy)+"). Le suivi attend une précision de 1 km ou moins.");}
     return;
    }
    precisionWarningShown=false;
-   const now=Date.now();
-   if(sending||now-lastSentAt<15000)return;
-   sending=true;lastSentAt=now;
+   const now=Date.now();if(sending||now-lastSentAt<15000)return;sending=true;lastSentAt=now;
    try{
     const token=await getAccessToken();
-    await updateCourierLiveLocation({data:{
-     token,latitude:position.coords.latitude,longitude:position.coords.longitude,
-     accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
-    }});
-    setMessage("");
-   }catch{
-    setMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");
-   }finally{sending=false;}
-  },()=>{
-   setMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation précise.");
-  },{enableHighAccuracy:true,maximumAge:0,timeout:25000});
-  return ()=>navigator.geolocation.clearWatch(watchId);
+    await updateCourierLiveLocation({data:{token,latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed}});
+    if(alive)setMessage("");
+   }catch{if(alive)setMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");}
+   finally{sending=false;}
+  },()=>{if(alive)setMessage("Le signal GPS satellite est indisponible. Vérifiez l'autorisation de localisation précise.");},
+  {enableHighAccuracy:true,maximumAge:0,timeout:25000,minimumUpdateIntervalMs:3000})
+   .then(stop=>{if(!alive)void stop();else stopWatching=stop;})
+   .catch(error=>{if(alive)setMessage(error?.message||"Le GPS satellite est indisponible sur cet appareil.");});
+  return ()=>{alive=false;void stopWatching?.();};
  },[hasActiveDelivery]);
  async function update(id,payload){
   setBusy(id);setMessage("");

@@ -1,0 +1,10 @@
+[package]
+name="lama-market-desktop"
+version="1.0.0"
+description="Application Windows officielle Lama Market"
+authors=["Lama Market"]
+edition="2021"
+[build-dependencies]
+tauri-build={version="2",features=[]}
+[dependencies]
+tauri={version="2",features=[]}
