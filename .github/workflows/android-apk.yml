@@ -30,6 +30,7 @@ jobs:
           npm run build
       - name: Generate Android project and sync native GPS plugin
         run: |
+          mkdir -p dist
           npx cap add android
           npx cap sync android
       - name: Build debug-signed APK
