@@ -92,5 +92,5 @@ export const emailOtp = managedClient ? {
   forgetPassword: (email) =>
     managedClient.emailOtp.requestPasswordReset({ email }),
   resetPassword: (email, otp, password) =>
-    managedClient.emailOtp.resetPassword({ email, otp, newPassword: password }),
+    managedClient.emailOtp.resetPassword({ email, otp, password }),
 } : null;
