@@ -54,7 +54,7 @@ test("store location is admin-selected and customer GPS is requested only after 
   assert.match(commerce, /requireRole\(data\.token,\["admin"\]\)/);
   assert.match(commerce, /store_location/);
   assert.match(admin, /Position officielle de Lama Market/);
-  assert.match(admin, /getPreciseCurrentPosition/);
+  assert.match(admin, /getPositionForPreview/);
   assert.match(home, /getPreciseCurrentPosition/);
   assert.match(geolocation, /enableHighAccuracy: true, maximumAge: 0/);
   assert.match(geolocation, /accuracy <= maxAccuracyMeters/);
