@@ -7,7 +7,8 @@ import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
  adminUpdateProduct,adminArchiveProduct,getStorefrontSettings,getCoverImageUploadUrl,saveStorefrontCover,
- adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,
+ adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,getAdminFieldCouriers,
+ adminListDailyRouteReports,adminGetDailyRouteReportDownloadUrl,adminGetDeliveryRoutePdfDownloadUrl,adminSaveStoreLocation,
  adminListStaff,adminAddStaff,adminUpdateStaff,
  adminListCoupons,adminUpsertCoupon,adminArchiveCoupon,adminAddProductImage,
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
@@ -20,7 +21,7 @@ const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
 const emptyProduct={name:"",category:"",price:"",oldPrice:"",discountEndsAt:"",stock:"",lowStockThreshold:"5",description:"",imageUrl:"",imageKey:"",imageAttribution:"",sku:"",isActive:true};
 const ADMIN_TABS=[
  {id:"overview",label:"Vue d'ensemble"},{id:"products",label:"Produits"},{id:"orders",label:"Commandes"},
- {id:"delivery",label:"Livraisons"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
+ {id:"delivery",label:"Livraisons"},{id:"field",label:"Mes livreurs sur le terrain"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
  {id:"payments",label:"Paiements"},{id:"promotions",label:"Promotions"},{id:"inventory",label:"Inventaire"},
  {id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
 ];
@@ -29,6 +30,24 @@ const emptyCourier={email:"",displayName:"",phone:"",employmentType:"mandated"};
 const emptyStaff={email:"",displayName:"",phone:"",staffRole:"fulfillment"};
 const emptyCategory={name:"",slug:"",description:"",imageUrl:"",sortOrder:"0",isActive:true};
 const emptyCoupon={code:"",discountType:"percent",discountValue:"10",minimumOrder:"0",maxUses:"",startsAt:"",endsAt:"",isActive:true};
+
+function courierMapEmbedUrl(courier){
+ if(!courier||courier.latitude==null||courier.longitude==null)return "";
+ const latitude=Number(courier.latitude),longitude=Number(courier.longitude),span=0.008;
+ if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return "";
+ return "https://www.openstreetmap.org/export/embed.html?bbox="+
+  [longitude-span,latitude-span,longitude+span,latitude+span].map(value=>value.toFixed(5)).join("%2C")+
+  "&layer=mapnik&marker="+latitude+","+longitude;
+}
+
+function storeLocationEmbedUrl(location){
+ if(!location||location.latitude==null||location.longitude==null)return "";
+ const latitude=Number(location.latitude),longitude=Number(location.longitude),span=0.006;
+ if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return "";
+ return "https://www.openstreetmap.org/export/embed.html?bbox="+
+  [longitude-span,latitude-span,longitude+span,latitude+span].map(value=>value.toFixed(5)).join("%2C")+
+  "&layer=mapnik&marker="+latitude+","+longitude;
+}
 
 function AdminPage(){
  const navigate=useNavigate();
@@ -46,6 +65,9 @@ function AdminPage(){
  const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
  const [productCode,setProductCode]=useState("");
  const [codeLookupBusy,setCodeLookupBusy]=useState(false);
+ const [fieldCouriers,setFieldCouriers]=useState([]),[selectedFieldCourier,setSelectedFieldCourier]=useState(""),[fieldLoading,setFieldLoading]=useState(false),[fieldError,setFieldError]=useState("");
+ const [dailyRouteReports,setDailyRouteReports]=useState([]),[dailyRouteReportError,setDailyRouteReportError]=useState("");
+ const [storeLocation,setStoreLocation]=useState({label:"Lama Market",latitude:"",longitude:""}),[storeLocationBusy,setStoreLocationBusy]=useState(false),[storeLocationCaptureNote,setStoreLocationCaptureNote]=useState("");
 
  async function load(){
   try{
@@ -55,6 +77,7 @@ function AdminPage(){
     getStorefrontSettings(),adminListCategories({data:{token}}),adminListCustomers({data:{token}}),adminListCoupons({data:{token}}),adminListStaff({data:{token}}),adminListDeliveryZones({data:{token}}),adminListPayments({data:{token}}),adminListNotifications({data:{token}}),
    ]);
    setData(d);setDeliveries(l);setReports(r);setCoverUrl(appearance.heroCoverUrl||"");
+   setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
    setCategories(cats);setCustomers(people);setCoupons(promos);setStaff(team);setDeliveryZones(zones);setPayments(paymentRows);setAdminNotifications(alerts);setMessage("");
   }catch(e){
    const reason=String(e?.message||"");
@@ -67,6 +90,60 @@ function AdminPage(){
  }
  useEffect(()=>{load();},[]);
  useRealtimeSync(load);
+ useEffect(()=>{
+  if(activeTab!=="field")return undefined;
+  let alive=true;
+  const refresh=async(silent=false)=>{
+   if(!silent)setFieldLoading(true);
+   try{
+    const token=await getAccessToken();
+    const rows=await getAdminFieldCouriers({data:{token}});
+    if(!alive)return;
+    setFieldCouriers(rows);
+    setSelectedFieldCourier(current=>rows.some(row=>row.courier_id===current)?current:(rows[0]?.courier_id||""));
+    setFieldError("");
+   }catch(error){
+    if(alive)setFieldError(error.message||"Le suivi GPS est momentanément indisponible.");
+   }finally{
+    if(alive&&!silent)setFieldLoading(false);
+   }
+  };
+  refresh();
+  const timer=window.setInterval(()=>refresh(true),15000);
+  return ()=>{alive=false;window.clearInterval(timer);};
+ },[activeTab]);
+ useEffect(()=>{
+  if(activeTab!=="field")return undefined;
+  let alive=true;
+  (async()=>{
+   try{
+    const token=await getAccessToken();
+    const rows=await adminListDailyRouteReports({data:{token}});
+    if(alive){setDailyRouteReports(rows);setDailyRouteReportError("");}
+   }catch(error){
+    if(alive)setDailyRouteReportError(error.message||"L'archive GPS n'est pas encore disponible. Vérifiez les migrations Neon.");
+   }
+  })();
+  return ()=>{alive=false;};
+ },[activeTab]);
+ async function downloadDailyRouteReport(reportDate){
+  try{
+   const token=await getAccessToken();
+   const result=await adminGetDailyRouteReportDownloadUrl({data:{token,reportDate}});
+   window.location.assign(result.url);
+  }catch(error){
+   setMessage(error.message||"Impossible d'ouvrir le rapport journalier GPS.");
+  }
+ }
+ async function downloadDeliveryRoutePdf(routeReportId){
+  try{
+   const token=await getAccessToken();
+   const result=await adminGetDeliveryRoutePdfDownloadUrl({data:{token,routeReportId}});
+   window.location.assign(result.url);
+  }catch(error){
+   setMessage(error.message||"Impossible d'ouvrir le PDF du parcours.");
+  }
+ }
  async function act(fn,payload,success="Modification enregistrée."){
   setBusy(true);setMessage("");
   try{const token=await getAccessToken();await fn({data:{token,...payload}});setMessage(success);await load();return true;}
@@ -148,6 +225,39 @@ function AdminPage(){
    setCoverUrl(saved.heroCoverUrl);setMessage("La couverture est publiée.");
   }catch(e){setMessage(e.message||"Import de la couverture impossible.");}
   finally{setBusy(false);event.target.value="";}
+ }
+ async function captureStoreLocation(){
+  if(typeof navigator==="undefined"||!navigator.geolocation){
+   setStoreLocationCaptureNote("La géolocalisation n'est pas disponible sur cet appareil.");
+   return;
+  }
+  setStoreLocationBusy(true);setStoreLocationCaptureNote("Recherche de la position GPS de la boutique…");
+  try{
+   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+    resolve,
+    error=>reject(new Error(error.code===1
+     ?"Autorisez le GPS dans le navigateur pour choisir la position de Lama Market."
+     :error.code===3
+      ?"Le GPS ne répond pas. Activez la localisation et réessayez."
+      :"Position GPS indisponible. Vérifiez les réglages de localisation.")),
+    {enableHighAccuracy:true,maximumAge:0,timeout:30000},
+   ));
+   const latitude=position.coords.latitude,longitude=position.coords.longitude;
+   if(!Number.isFinite(latitude)||!Number.isFinite(longitude))throw new Error("La position GPS reçue est invalide.");
+   setStoreLocation(current=>({...current,latitude:String(latitude),longitude:String(longitude)}));
+   setStoreLocationCaptureNote("Position capturée. Vérifiez le point sur la carte, puis enregistrez.");
+  }catch(error){
+   setStoreLocationCaptureNote(error.message||"Impossible de lire la position GPS.");
+  }finally{setStoreLocationBusy(false);}
+ }
+ async function saveStoreLocation(event){
+  event.preventDefault();
+  const latitude=Number(storeLocation.latitude),longitude=Number(storeLocation.longitude);
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180){
+   setMessage("Saisissez ou capturez des coordonnées valides avant d'enregistrer.");
+   return;
+  }
+  await act(adminSaveStoreLocation,{label:storeLocation.label,latitude,longitude},"Position officielle de Lama Market enregistrée.");
  }
  async function createProduct(e){
   e.preventDefault();
@@ -234,6 +344,7 @@ function AdminPage(){
   if(ok)await load();
  }
 
+ const selectedFieldCourierData=fieldCouriers.find(row=>row.courier_id===selectedFieldCourier)||null;
  return <main className="commerce-page">
   <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
@@ -257,6 +368,23 @@ function AdminPage(){
      <div className="admin-cover-heading"><div><h2>Image de couverture de la boutique</h2><p>PNG, JPG, WebP ou GIF · 5 Mo maximum.</p></div>{coverUrl&&<span className="cover-current-label">Couverture configurée</span>}</div>
      {coverUrl&&<img className="admin-cover-preview" src={coverUrl} alt="Aperçu de la couverture actuelle"/>}
      <label>Choisir l’image de couverture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadCover} disabled={busy}/></label>
+    </section>
+    <section className="commerce-panel" data-admin-panel="settings" hidden={activeTab!=="settings"}>
+     <div className="admin-cover-heading"><div><h2>Position officielle de Lama Market</h2><p>L'ADM choisit le point exact de la boutique. Les acheteurs utiliseront ensuite leur propre GPS pour obtenir l'itinéraire vers ce point.</p></div></div>
+     <form className="account-form" onSubmit={saveStoreLocation}>
+      <label>Nom du lieu<input value={storeLocation.label} maxLength={120} onChange={e=>setStoreLocation({...storeLocation,label:e.target.value})} placeholder="Lama Market"/></label>
+      <div className="address-actions">
+       <button type="button" className="account-submit" disabled={storeLocationBusy} onClick={captureStoreLocation}>{storeLocationBusy?"Recherche GPS…":"Utiliser ma position GPS actuelle"}</button>
+      </div>
+      {storeLocationCaptureNote&&<p className="muted-note" role="status">{storeLocationCaptureNote}</p>}
+      <div className="form-two">
+       <label>Latitude<input type="number" step="any" min="-90" max="90" required value={storeLocation.latitude} onChange={e=>setStoreLocation({...storeLocation,latitude:e.target.value})}/></label>
+       <label>Longitude<input type="number" step="any" min="-180" max="180" required value={storeLocation.longitude} onChange={e=>setStoreLocation({...storeLocation,longitude:e.target.value})}/></label>
+      </div>
+      {storeLocationEmbedUrl(storeLocation)&&<iframe className="store-location-admin-map" title="Position choisie pour Lama Market" src={storeLocationEmbedUrl(storeLocation)} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>}
+      <button className="account-submit" disabled={busy||storeLocationBusy||!storeLocation.latitude||!storeLocation.longitude}>Enregistrer la position officielle</button>
+     </form>
+     <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
     </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
@@ -445,6 +573,59 @@ function AdminPage(){
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Suivi des livraisons</h2>
      {deliveries.map(d=><div className="table-line" key={d.id}><span><strong>{d.order_number}</strong><small>{d.address_snapshot?.recipientName} · {d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}, {d.address_snapshot?.city} · {d.status}</small></span><span>{d.courier_name||"Non attribuée"}</span>{d.proof_url&&<span>Preuve ajoutée</span>}</div>)}
+    </section>
+
+    <section className="commerce-panel" data-admin-panel="field" hidden={activeTab!=="field"}>
+     <div className="staff-section-heading">
+      <div><span className="section-kicker">LOCALISATION GPS PRIVÉE</span><h2>Mes livreurs sur le terrain</h2></div>
+      <span className="staff-count">{fieldCouriers.length}</span>
+     </div>
+     <p className="muted-note">Seuls les livreurs ayant démarré une livraison apparaissent ici. La carte est réservée à l'administration ; aucune position GPS n'est affichée au client.</p>
+     {fieldError&&<div className="form-message" role="status">{fieldError}</div>}
+     {fieldLoading&&<p className="muted-note">Chargement des livreurs sur le terrain…</p>}
+     {!fieldCouriers.length&&!fieldLoading&&!fieldError&&<p className="muted-note">Aucun livreur en cours de livraison. Un livreur apparaîtra ici après avoir démarré une livraison et autorisé le GPS.</p>}
+     {fieldCouriers.length>0&&<div className="field-courier-layout">
+      <div className="field-courier-list" aria-label="Livreurs en cours de livraison">
+       {fieldCouriers.map(person=><button type="button" key={person.courier_id} className={selectedFieldCourier===person.courier_id?"field-courier-choice active":"field-courier-choice"} aria-pressed={selectedFieldCourier===person.courier_id} onClick={()=>setSelectedFieldCourier(person.courier_id)}>
+        <strong>{person.courier_name}</strong>
+        <small>{person.courier_phone||"Téléphone non renseigné"}</small>
+        <small>{person.active_deliveries} livraison(s) · {(person.order_numbers||[]).join(", ")}</small>
+        <span>{!person.recorded_at?"GPS en attente":Date.now()-new Date(person.recorded_at).getTime()>60000?"Dernière position ancienne":"Position actualisée"}</span>
+       </button>)}
+      </div>
+      <div className="field-courier-detail">
+       {selectedFieldCourierData&&<>
+        <div className="staff-section-heading"><div><h3>{selectedFieldCourierData.courier_name}</h3><p className="muted-note">Commandes actives : {(selectedFieldCourierData.order_numbers||[]).join(", ")}</p></div></div>
+        {selectedFieldCourierData.latitude!=null&&selectedFieldCourierData.longitude!=null
+         ? <>
+          <iframe className="field-courier-map" title={"Position GPS de "+selectedFieldCourierData.courier_name} src={courierMapEmbedUrl(selectedFieldCourierData)} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>
+          <p className="muted-note">Dernière position reçue : {new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")}{selectedFieldCourierData.accuracy_m!=null?" · Précision GPS ±"+Math.round(Number(selectedFieldCourierData.accuracy_m))+" m":""}</p>
+          <a className="text-button" href={"https://www.openstreetmap.org/?mlat="+selectedFieldCourierData.latitude+"&mlon="+selectedFieldCourierData.longitude+"#map=16/"+selectedFieldCourierData.latitude+"/"+selectedFieldCourierData.longitude} target="_blank" rel="noreferrer">Ouvrir dans OpenStreetMap</a>
+         </>
+         : <p className="muted-note">{selectedFieldCourierData.recorded_at
+          ?"Dernière position reçue le "+new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")+". Aucune actualisation GPS depuis plus d'une minute ; cette ancienne position n'est pas affichée."
+          :"Le livreur est en cours de livraison, mais aucune position GPS n'a encore été reçue."}</p>}
+       </>}
+      </div>
+     </div>}
+     <div className="staff-section-heading"><div><span className="section-kicker">ARCHIVES DE SUIVI</span><h3>Rapports GPS journaliers</h3></div><span className="staff-count">{dailyRouteReports.length}</span></div>
+     <p className="muted-note">Chaque jour possède son PDF récapitulatif. Chaque livraison clôturée possède également son propre PDF de parcours, conservé séparément. Les fichiers sont privés et accessibles uniquement à l'administration.</p>
+     {dailyRouteReportError&&<div className="form-message" role="status">{dailyRouteReportError}</div>}
+     {dailyRouteReports.map(report=><article className="daily-route-report" key={report.report_date}>
+      <div className="staff-section-heading"><div><strong>{new Date(report.report_date+"T12:00:00").toLocaleDateString("fr-HT",{timeZone:"America/Port-au-Prince",dateStyle:"full"})}</strong><small>{report.delivery_count} livraison(s) suivie(s) · {report.point_count} points GPS · {report.route_pdf_count} PDF individuel(s)</small></div>
+       <button type="button" className="text-button" onClick={()=>downloadDailyRouteReport(report.report_date)}>Télécharger le rapport journalier (PDF)</button>
+      </div>
+      <small>SHA-256 du rapport : {report.sha256}</small>
+      <small>{report.email_status==="sent"?"Rapport envoyé par e-mail à "+report.email_recipient_count+" administrateur(s)":report.email_status==="partial"?"Envoi e-mail partiel":report.email_status==="failed"?"Échec de l'envoi e-mail":"PDF archivé ; envoi e-mail non configuré"}</small>
+      <div className="delivery-route-pdf-list">
+       {(report.route_pdfs||[]).map(route=><div className="table-line" key={route.id}>
+        <span><strong>{route.order_number} · {route.courier_name}</strong><small>{route.point_count} points GPS · SHA-256 : {route.sha256}</small></span>
+        <button type="button" className="text-button" onClick={()=>downloadDeliveryRoutePdf(route.id)}>PDF individuel du parcours</button>
+       </div>)}
+       {!(report.route_pdfs||[]).length&&<p className="muted-note">Aucun trajet clôturé avec GPS ce jour-là. Les parcours des livraisons ouvertes seront archivés à leur clôture.</p>}
+      </div>
+     </article>)}
+     {!dailyRouteReports.length&&!dailyRouteReportError&&<p className="muted-note">Aucun rapport journalier n'a encore été créé. Le premier sera généré automatiquement après l'activation de l'historique GPS.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>

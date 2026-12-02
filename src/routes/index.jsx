@@ -4,7 +4,7 @@ import AccountMenu from "../components/site/AccountMenu";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3, Wifi, WifiOff,
-  ChevronRight, SlidersHorizontal, PackageSearch, ImageOff,
+  ChevronRight, SlidersHorizontal, PackageSearch, ImageOff, MapPin,
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
@@ -46,6 +46,9 @@ function HomePage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("tous");
   const [sort, setSort] = useState("featured");
+  const [storeLocation, setStoreLocation] = useState(null);
+  const [directionsBusy, setDirectionsBusy] = useState(false);
+  const [directionsMessage, setDirectionsMessage] = useState("");
 
   async function loadProducts() {
     setLoading(true);
@@ -58,6 +61,7 @@ function HomePage() {
       setProducts(result.products ?? []);
       setCategories(result.categories ?? []);
       setCoverUrl(appearance.heroCoverUrl || "");
+      setStoreLocation(appearance.storeLocation || null);
     } catch (loadError) {
       // Never expose database or infrastructure diagnostics in the public storefront.
       setError(true);
@@ -67,6 +71,47 @@ function HomePage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function locateLamaMarket() {
+    if (!storeLocation) {
+      setDirectionsMessage("Lama Market n'a pas encore enregistré sa position officielle.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setDirectionsMessage("La géolocalisation GPS n'est pas disponible sur cet appareil.");
+      return;
+    }
+    setDirectionsBusy(true);
+    setDirectionsMessage("Demande d'autorisation GPS…");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const latitude = Number(position.coords.latitude);
+        const longitude = Number(position.coords.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          setDirectionsMessage("La position GPS reçue n'est pas valide.");
+          setDirectionsBusy(false);
+          return;
+        }
+        const route = [
+          latitude + "," + longitude,
+          Number(storeLocation.latitude) + "," + Number(storeLocation.longitude),
+        ].join(";");
+        const url = new URL("https://www.openstreetmap.org/directions");
+        url.searchParams.set("engine", "fossgis_osrm_car");
+        url.searchParams.set("route", route);
+        window.location.assign(url.toString());
+      },
+      (error) => {
+        setDirectionsBusy(false);
+        setDirectionsMessage(error.code === 1
+          ? "Autorisez la localisation GPS dans le navigateur pour obtenir l'itinéraire."
+          : error.code === 3
+            ? "Le GPS ne répond pas. Activez la localisation et réessayez."
+            : "Position GPS indisponible. Vérifiez les réglages de localisation.");
+      },
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 25000 },
+    );
   }
 
   useEffect(() => {
@@ -141,6 +186,15 @@ function HomePage() {
           <h1>Vos essentiels,<br />à portée de <em>clic.</em></h1>
           <p>Parcourez le catalogue Lama Market et retrouvez vos produits du quotidien dans un espace simple, pratique et accessible.</p>
           <a className="primary-button" href="#catalogue">Découvrir le catalogue <ChevronRight size={18} /></a>
+          <div className="store-directions-action">
+            <button type="button" className="store-directions-button" onClick={locateLamaMarket} disabled={directionsBusy||!storeLocation}>
+              <MapPin size={17} aria-hidden="true" />
+              {directionsBusy ? "Recherche de votre position…" : "Localiser Lama Market"}
+            </button>
+            <small>{storeLocation ? "Autorisez le GPS pour afficher l'itinéraire depuis votre position." : "La position de la boutique sera publiée par l'administration."}</small>
+            {directionsMessage&&<p className="store-directions-message" role="status" aria-live="polite">{directionsMessage}</p>}
+            <small className="store-directions-privacy">Votre position sert uniquement à préparer l'itinéraire ; elle n'est pas envoyée à Lama Market.</small>
+          </div>
           <div className="hero-trust"><span><ShieldCheck size={16} /> Sélection de produits</span><span><Clock3 size={16} /> Catalogue actualisé</span></div>
         </div>
         <div className="hero-art hero-cover-art">

@@ -2,7 +2,7 @@ import { useEffect,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl } from "../lib/commerce";
+import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl,updateCourierLiveLocation } from "../lib/commerce";
 export const Route=createFileRoute("/livreur")({component:CourierPage});
 
 function CourierPage(){
@@ -13,6 +13,28 @@ function CourierPage(){
  }
  useEffect(()=>{load();},[]);
  useRealtimeSync(load);
+ const hasActiveDelivery=rows.some(row=>row.status==="in_transit");
+ useEffect(()=>{
+  if(!hasActiveDelivery||typeof navigator==="undefined"||!navigator.geolocation)return undefined;
+  let lastSentAt=0,sending=false;
+  const watchId=navigator.geolocation.watchPosition(async position=>{
+   const now=Date.now();
+   if(sending||now-lastSentAt<15000)return;
+   sending=true;lastSentAt=now;
+   try{
+    const token=await getAccessToken();
+    await updateCourierLiveLocation({data:{
+     token,latitude:position.coords.latitude,longitude:position.coords.longitude,
+     accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
+    }});
+   }catch{
+    setMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");
+   }finally{sending=false;}
+  },()=>{
+   setMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation.");
+  },{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+  return ()=>navigator.geolocation.clearWatch(watchId);
+ },[hasActiveDelivery]);
  async function update(id,payload){
   setBusy(id);setMessage("");
   try{const token=await getAccessToken();await courierUpdateDelivery({data:{token,deliveryId:id,...payload}});await load();}
@@ -48,6 +70,30 @@ function Delivery({item,busy,onUpdate}){
   setUploading(true);
   try{
    let proofUrl=item.proof_url||"";
+   let location;
+   if(status==="in_transit"&&item.status!=="in_transit"){
+    if(typeof navigator==="undefined"||!navigator.geolocation){
+     throw new Error("La géolocalisation GPS est obligatoire pour démarrer une livraison sur cet appareil.");
+    }
+    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+     resolve,
+     error=>reject(new Error(
+      error.code===1
+       ?"Autorisez la géolocalisation GPS dans les paramètres du téléphone pour démarrer cette livraison."
+       :error.code===3
+        ?"Le GPS ne répond pas. Activez la localisation et réessayez."
+        :"Position GPS indisponible. Le démarrage de la livraison est bloqué jusqu'à l'obtention d'une position."
+     )),
+     {enableHighAccuracy:true,maximumAge:0,timeout:30000},
+    ));
+    if(!Number.isFinite(position.coords.latitude)||!Number.isFinite(position.coords.longitude)){
+     throw new Error("Aucune position GPS valide reçue. La livraison ne peut pas démarrer.");
+    }
+    location={
+     latitude:position.coords.latitude,longitude:position.coords.longitude,
+     accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
+    };
+   }
    if(proof){
     const token=await getAccessToken();
     const signed=await getDeliveryProofUploadUrl({data:{token,deliveryId:item.id,contentType:proof.type,size:proof.size}});
@@ -55,7 +101,7 @@ function Delivery({item,busy,onUpdate}){
     if(!response.ok)throw new Error("L'envoi de la preuve de livraison a échoué.");
     proofUrl=signed.key;
    }
-   await onUpdate(item.id,{status,cashCollected:cash,recipientName,failureReason,note,proofUrl});
+   await onUpdate(item.id,{status,cashCollected:cash,recipientName,failureReason,note,proofUrl,location});
    setProof(null);
   }catch(e){window.alert(e.message||"Impossible d'enregistrer la livraison.");}
   finally{setUploading(false);}
@@ -81,6 +127,7 @@ function Delivery({item,busy,onUpdate}){
     {item.status==="failed"&&<option value="returned">Retour à la boutique</option>}
     {["in_transit","preparing"].includes(item.status)&&<option value="delivered">Livrée</option>}
    </select></label>
+   {status==="in_transit"&&item.status!=="in_transit"&&<p className="muted-note">La géolocalisation GPS est obligatoire pour démarrer. Les positions horodatées sont archivées pendant la livraison dans un historique réservé à l'administration. Le suivi en direct s'arrête à la clôture, mais les points déjà enregistrés restent dans les rapports hebdomadaires.</p>}
    {status==="delivered"&&<label>Nom de la personne ayant reçu la commande<input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Nom du réceptionnaire"/></label>}
    {status==="failed"&&<label>Raison de l'échec<input required value={failureReason} onChange={e=>setFailureReason(e.target.value)} placeholder="Destinataire absent, adresse incorrecte..."/></label>}
    {(status==="failed"||status==="returned")&&<label>Note pour l'administration<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Décrivez la situation"/></label>}

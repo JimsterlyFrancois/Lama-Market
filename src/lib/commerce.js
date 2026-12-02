@@ -11,6 +11,69 @@ const fail = (message, status = 400) => {
 };
 const clean = (value, max = 500) => String(value ?? "").trim().slice(0, max);
 
+function readLiveLocation(value) {
+  const latitude = Number(value?.latitude);
+  const longitude = Number(value?.longitude);
+  if (value?.latitude == null || value?.longitude == null ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    fail("Une position GPS valide est nécessaire pour démarrer la livraison.");
+  }
+  const optional = (field, min, max) => {
+    if (value?.[field] == null) return null;
+    const number = Number(value[field]);
+    if (!Number.isFinite(number) || number < min || (max != null && number > max)) {
+      fail("Les données GPS reçues ne sont pas valides.");
+    }
+    return number;
+  };
+  return {
+    latitude,
+    longitude,
+    accuracy: optional("accuracy", 0),
+    heading: optional("heading", 0, 360),
+    speed: optional("speed", 0),
+  };
+}
+
+async function appendDeliveryRoutePoint(client, { deliveryId, courierId, position, force = false }) {
+  const previous = await client.query(
+    "select record_hash,recorded_at from public.delivery_route_points where delivery_id=$1 order by id desc limit 1",
+    [deliveryId],
+  );
+  if (!force && previous.rowCount &&
+      Date.now() - new Date(previous.rows[0].recorded_at).getTime() < 10000) {
+    return false;
+  }
+  const clock = await client.query("select clock_timestamp() recorded_at");
+  const recordedAt = clock.rows[0].recorded_at;
+  const previousHash = previous.rows[0]?.record_hash || null;
+  const canonical = JSON.stringify({
+    deliveryId,
+    courierId,
+    recordedAt: new Date(recordedAt).toISOString(),
+    latitude: position.latitude,
+    longitude: position.longitude,
+    accuracy: position.accuracy,
+    heading: position.heading,
+    speed: position.speed,
+  });
+  const { createHash } = await import("node:crypto");
+  const recordHash = createHash("sha256")
+    .update((previousHash || "LAMA-MARKET-ROUTE-V1") + "\n" + canonical)
+    .digest("hex");
+  await client.query(
+    `insert into public.delivery_route_points
+       (delivery_id,courier_id,latitude,longitude,accuracy_m,heading_deg,speed_mps,recorded_at,previous_hash,record_hash)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      deliveryId,courierId,position.latitude,position.longitude,
+      position.accuracy,position.heading,position.speed,recordedAt,previousHash,recordHash,
+    ],
+  );
+  return true;
+}
+
 export const getLiveSyncQuery = createServerFn({ method: "POST" })
   .validator((data) => data)
   .handler(async ({ data }) => {
@@ -332,10 +395,51 @@ export const getCourierDeliveries = createServerFn({ method: "GET" }).validator(
   return result.rows;
 });
 
+export const updateCourierLiveLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const courier=await requireRole(data.token,["courier"]);
+  const position=readLiveLocation(data);
+  const db=await getDb();
+  const client=await db.connect();
+  try{
+    await client.query("begin");
+    const active=await client.query(
+      "select id from public.deliveries where courier_id=$1 and status='in_transit' order by id for update",
+      [courier.id],
+    );
+    if(!active.rowCount)fail("Aucune livraison en cours n'autorise le suivi GPS.");
+    for(const delivery of active.rows){
+      await appendDeliveryRoutePoint(client,{
+        deliveryId:delivery.id,courierId:courier.id,position,
+      });
+    }
+    const result=await client.query(
+      `insert into public.delivery_live_locations(delivery_id,courier_id,latitude,longitude,accuracy_m,heading_deg,speed_mps,recorded_at)
+       select d.id,d.courier_id,$2,$3,$4,$5,$6,now()
+       from public.deliveries d
+       where d.courier_id=$1 and d.status='in_transit'
+       on conflict(delivery_id) do update set
+         courier_id=excluded.courier_id,latitude=excluded.latitude,longitude=excluded.longitude,
+         accuracy_m=excluded.accuracy_m,heading_deg=excluded.heading_deg,speed_mps=excluded.speed_mps,recorded_at=now()
+       where public.delivery_live_locations.courier_id=excluded.courier_id
+       returning delivery_id`,
+      [courier.id,position.latitude,position.longitude,position.accuracy,position.heading,position.speed],
+    );
+    if(!result.rowCount)fail("Aucune livraison en cours n'autorise le suivi GPS.");
+    await client.query("commit");
+    return {updated:result.rowCount};
+  }catch(error){
+    await client.query("rollback");
+    throw error;
+  }finally{
+    client.release();
+  }
+});
+
 export const courierUpdateDelivery = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   const courier=await requireRole(data.token,["courier"]);
   const allowed=["preparing","in_transit","delivered","failed","returned"];
   if(!allowed.includes(data.status)) fail("Statut de livraison invalide.");
+  const gpsLocation=data.status==="in_transit"?readLiveLocation(data.location):null;
   const db=await getDb();
   const client=await db.connect();
   try{
@@ -350,6 +454,17 @@ export const courierUpdateDelivery = createServerFn({ method: "POST" }).validato
     if (proofKey && !proofKey.startsWith("delivery-proofs/")) fail("La preuve doit provenir du stockage sécurisé des livraisons.");
     if (data.status === "delivered" && delivery.rows[0].payment_status === "cash_due" && data.cashCollected !== true) fail("Confirmez la réception du paiement en espèces avant de clôturer cette livraison.");
     await client.query("update public.deliveries set status=$2,picked_up_at=case when $2='in_transit' then now() else picked_up_at end,delivered_at=case when $2='delivered' then now() else delivered_at end,recipient_name=$3,proof_url=$4,failure_reason=$5,courier_note=$6,updated_at=now() where id=$1",[data.deliveryId,data.status,clean(data.recipientName,120)||null,proofKey||null,clean(data.failureReason,500)||null,clean(data.note,500)||null]);
+    if(gpsLocation){
+      await appendDeliveryRoutePoint(client,{
+        deliveryId:data.deliveryId,courierId:courier.id,position:gpsLocation,force:true,
+      });
+      await client.query(
+        "insert into public.delivery_live_locations(delivery_id,courier_id,latitude,longitude,accuracy_m,heading_deg,speed_mps,recorded_at) values($1,$2,$3,$4,$5,$6,$7,now()) on conflict(delivery_id) do update set courier_id=excluded.courier_id,latitude=excluded.latitude,longitude=excluded.longitude,accuracy_m=excluded.accuracy_m,heading_deg=excluded.heading_deg,speed_mps=excluded.speed_mps,recorded_at=now()",
+        [data.deliveryId,courier.id,gpsLocation.latitude,gpsLocation.longitude,gpsLocation.accuracy,gpsLocation.heading,gpsLocation.speed],
+      );
+    }else{
+      await client.query("delete from public.delivery_live_locations where delivery_id=$1 and courier_id=$2",[data.deliveryId,courier.id]);
+    }
     await client.query("update public.orders set delivery_status=$2,updated_at=now() where id=$1",[delivery.rows[0].order_id,data.status]);
     await client.query("insert into public.delivery_events(delivery_id,status,note,proof_url,actor_id) values($1,$2,$3,$4,$5)",[data.deliveryId,data.status,clean(data.note,500)||null,proofKey||null,courier.id]);
     if(data.status==="delivered"){
@@ -492,6 +607,7 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" }).validat
       }
       await client.query("update public.stock_reservations set status='released',released_at=now() where order_item_id in(select id from public.order_items where order_id=$1) and status='reserved'", [data.orderId]);
       await client.query("update public.deliveries set status='returned',updated_at=now() where order_id=$1 and status not in('delivered','returned')", [data.orderId]);
+      await client.query("delete from public.delivery_live_locations where delivery_id in(select id from public.deliveries where order_id=$1)", [data.orderId]);
       await client.query("update public.payments set status='cancelled',updated_at=now() where order_id=$1 and status='pending'", [data.orderId]);
       await client.query("update public.orders set payment_status=case when payment_status in ('cash_due','unpaid') then 'unpaid' when payment_status='pending' then 'failed' else payment_status end,delivery_status='returned',cancelled_at=now(),updated_at=now() where id=$1", [data.orderId]);
     }
@@ -529,12 +645,120 @@ export const getAdminDeliveries = createServerFn({ method: "GET" }).validator((d
   return result.rows;
 });
 
+export const getAdminFieldCouriers = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const db=await getDb();
+  const result=await db.query(
+    `with active_deliveries as (
+       select d.id,d.courier_id,o.order_number
+       from public.deliveries d join public.orders o on o.id=d.order_id
+       where d.status='in_transit' and d.courier_id is not null
+     ),
+     latest_location as (
+       select distinct on (l.courier_id) l.courier_id,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.latitude end latitude,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.longitude end longitude,
+         case when l.recorded_at>=now()-interval '60 seconds' then l.accuracy_m end accuracy_m,
+         l.recorded_at
+       from public.delivery_live_locations l
+       join active_deliveries a on a.id=l.delivery_id
+       order by l.courier_id,l.recorded_at desc
+     ),
+     courier_summary as (
+       select courier_id,count(*)::int active_deliveries,
+         array_agg(order_number order by order_number) order_numbers
+       from active_deliveries group by courier_id
+     )
+     select cp.user_id courier_id,cp.display_name courier_name,cp.phone courier_phone,
+       s.active_deliveries,s.order_numbers,l.latitude,l.longitude,l.accuracy_m,l.recorded_at
+     from courier_summary s
+     join public.courier_profiles cp on cp.user_id=s.courier_id
+     left join latest_location l on l.courier_id=s.courier_id
+     order by cp.display_name`,
+  );
+  return result.rows;
+});
+
+
+export const adminListDailyRouteReports = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token,["admin"]);
+  const result=await (await getDb()).query(
+    `select r.report_date,r.period_start,r.period_end,r.sha256,r.delivery_count,r.point_count,
+       r.route_pdf_count,r.email_status,r.email_recipient_count,r.created_at,
+       coalesce((
+         select json_agg(json_build_object(
+           'id',p.id,'delivery_id',p.delivery_id,'order_number',o.order_number,
+           'courier_name',cp.display_name,'point_count',p.point_count,'sha256',p.sha256
+         ) order by o.order_number)
+         from public.delivery_route_pdf_reports p
+         join public.deliveries d on d.id=p.delivery_id
+         join public.orders o on o.id=d.order_id
+         join public.courier_profiles cp on cp.user_id=p.courier_id
+         where p.report_date=r.report_date
+       ),'[]'::json) route_pdfs
+     from public.daily_delivery_route_reports r
+     order by r.report_date desc limit 90`,
+  );
+  return result.rows;
+});
+
+export const adminGetDailyRouteReportDownloadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token,["admin"]);
+  const report=await (await getDb()).query(
+    "select storage_key from public.daily_delivery_route_reports where report_date=$1::date",
+    [data.reportDate],
+  );
+  if(!report.rowCount)fail("Rapport journalier GPS introuvable.",404);
+  const storage=await import("./storage.server");
+  return {url:await storage.createRoutePdfDownload({key:report.rows[0].storage_key})};
+});
+
+export const adminGetDeliveryRoutePdfDownloadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token,["admin"]);
+  const report=await (await getDb()).query(
+    "select storage_key from public.delivery_route_pdf_reports where id=$1",
+    [data.routeReportId],
+  );
+  if(!report.rowCount)fail("Dossier individuel de parcours introuvable.",404);
+  const storage=await import("./storage.server");
+  return {url:await storage.createRoutePdfDownload({key:report.rows[0].storage_key})};
+});
 
 export const getStorefrontSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const db = await getDb();
-  const result = await db.query("select value from public.store_settings where key='hero_cover_url' limit 1");
-  const value = result.rows[0]?.value;
-  return { heroCoverUrl: typeof value === "string" ? value : value?.url ?? null };
+  const result = await (await getDb()).query(
+    "select key,value from public.store_settings where key in ('hero_cover_url','store_location')",
+  );
+  const settings = Object.fromEntries(result.rows.map((row) => [row.key,row.value]));
+  const cover = settings.hero_cover_url;
+  const savedLocation = settings.store_location;
+  const latitude = Number(savedLocation?.latitude);
+  const longitude = Number(savedLocation?.longitude);
+  const storeLocation = savedLocation &&
+    Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+    Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+      ? { label: clean(savedLocation.label || "Lama Market",120), latitude, longitude }
+      : null;
+  return {
+    heroCoverUrl: typeof cover === "string" ? cover : cover?.url ?? null,
+    storeLocation,
+  };
+});
+
+export const adminSaveStoreLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const admin = await requireRole(data.token,["admin"]);
+  const latitude = Number(data.latitude);
+  const longitude = Number(data.longitude);
+  const label = clean(data.label || "Lama Market",120);
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||
+     !Number.isFinite(longitude)||longitude < -180||longitude > 180) {
+    fail("Saisissez des coordonnées GPS valides pour la boutique.");
+  }
+  const value = JSON.stringify({label,latitude,longitude,savedAt:new Date().toISOString()});
+  await (await getDb()).query(
+    "insert into public.store_settings(key,value,updated_by,updated_at) values('store_location',$1::jsonb,$2,now()) on conflict(key) do update set value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
+    [value,admin.id],
+  );
+  return {ok:true,storeLocation:{label,latitude,longitude}};
 });
 
 export const getCoverImageUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
