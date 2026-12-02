@@ -20,32 +20,11 @@ export const authClient = authUrl
 let accessTokenRequest = null;
 
 async function requestAccessToken() {
-  let lastTokenError = null;
-
-  async function readTokenEndpoint() {
-    try {
-      const result = await authClient.token();
-      if (result?.error) lastTokenError = result.error;
-      return getAccessTokenFromAuthResult(result);
-    } catch (error) {
-      lastTokenError = error;
-      return null;
-    }
-  }
-
-  // First use the dedicated Managed Auth JWT endpoint.
-  let token = await readTokenEndpoint();
-  if (token) return token;
-
-  // A session may already be established even when the token endpoint
-  // has not returned its JWT. Force a fresh session request (not a cached
-  // result): the Neon adapter copies the signed JWT from set-auth-jwt into
-  // session.token when the Auth service supplies it.
   let sessionResult;
   try {
-    sessionResult = await authClient.getSession({
-      fetchOptions: { headers: { "X-Force-Fetch": "1" } },
-    });
+    // Managed Neon Auth returns its signed JWT in data.session.token.
+    // This also lets the SDK refresh a token that is nearing expiration.
+    sessionResult = await authClient.getSession();
   } catch (error) {
     throw new Error(error?.message || "Impossible de vérifier votre connexion pour le moment.");
   }
@@ -60,14 +39,21 @@ async function requestAccessToken() {
   const sessionToken = getAccessTokenFromSessionResult(sessionResult);
   if (sessionToken) return sessionToken;
 
-  // Retry once after refreshing the session. Never send the opaque
-  // Better Auth session identifier as a bearer token.
-  token = await readTokenEndpoint();
+  // Compatibility fallback: use the dedicated JWT endpoint only when the
+  // session response did not contain a signed JWT.
+  let tokenResult;
+  try {
+    tokenResult = await authClient.token();
+  } catch (error) {
+    throw new Error(error?.message || "Impossible de récupérer le jeton de connexion.");
+  }
+
+  const token = getAccessTokenFromAuthResult(tokenResult);
   if (token) return token;
 
   throw new Error(
-    lastTokenError?.message ||
-    "Votre session est active, mais Neon Auth n'a pas retourné de jeton JWT. Réessayez.",
+    tokenResult?.error?.message ||
+    "Votre session est active, mais Neon Auth n'a retourné aucun jeton JWT valide. Réessayez.",
   );
 }
 
