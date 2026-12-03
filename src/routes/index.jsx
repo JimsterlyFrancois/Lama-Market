@@ -49,7 +49,7 @@ function HomePage() {
   const [sort, setSort] = useState("featured");
   const [storeLocation, setStoreLocation] = useState(null);
   const [directionsMessage, setDirectionsMessage] = useState("");
-  const { openMapPreview, isPreparing } = useStoreNavigation();
+  const { openMapPreview, isPreparing, isActive, showMap } = useStoreNavigation();
 
   async function loadProducts() {
     setLoading(true);
@@ -75,6 +75,10 @@ function HomePage() {
   }
 
   async function locateLamaMarket() {
+    if (isActive) {
+      showMap();
+      return;
+    }
     if (!storeLocation) {
       setDirectionsMessage("Lama Market n'a pas encore enregistré sa position officielle.");
       return;
@@ -174,7 +178,7 @@ function HomePage() {
           <div className="store-directions-action">
             <button type="button" className="store-directions-button" onClick={locateLamaMarket} disabled={isPreparing||!storeLocation}>
               <Navigation size={17} aria-hidden="true" />
-              {isPreparing ? "Localisation en cours…" : "Trouver Lama"}
+              {isPreparing ? "Localisation en cours…" : isActive ? "Voir mon trajet" : "Trouver Lama"}
             </button>
             <small>{storeLocation ? "La carte s'ouvre dans Lama Market. Cliquez sur « Commencer » pour calculer le trajet." : "La position de la boutique sera publiée par l'administration."}</small>
             {directionsMessage&&<p className="store-directions-message" role="status" aria-live="polite">{directionsMessage}</p>}
