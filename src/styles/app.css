@@ -873,3 +873,6 @@ html[data-theme="dark"] .lama-route-map-notice{background:#19271e;border-color:#
  .lama-route-dock-main{gap:7px;padding:6px}
  .lama-route-dock-main strong{font-size:10px}
 }
+
+.lama-route-recenter{position:absolute;right:14px;bottom:18px;z-index:900;width:44px;height:44px;display:grid;place-items:center;border:1px solid #dce7d8;border-radius:13px;background:#fff;color:#176b45;box-shadow:0 3px 14px rgba(0,0,0,.2);cursor:pointer}
+html[data-theme="dark"] .lama-route-recenter{background:#19271e;border-color:#45604c;color:#d9eadb}
