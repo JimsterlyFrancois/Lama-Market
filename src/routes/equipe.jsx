@@ -69,7 +69,6 @@ function StaffPage() {
           }
         }
 
-        const sectionErrors = data.sectionErrors || [];
         if (sectionErrors.length || teamFailed) {
           const labels = {
             orders: "commandes",
