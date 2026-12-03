@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import {
   getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
@@ -34,18 +35,66 @@ function StaffPage() {
   const [workspace, setWorkspace] = useState(null);
   const [team, setTeam] = useState([]);
   const [notice, setNotice] = useState("Chargement de votre espace...");
+  const [loadWarning, setLoadWarning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const loadRequestRef = useRef(null);
+  const loadQueuedRef = useRef(false);
   const [employee, setEmployee] = useState({ email: "", displayName: "", phone: "", staffRole: "cashier" });
 
   async function load() {
+    if (loadRequestRef.current) {
+      loadQueuedRef.current = true;
+      return loadRequestRef.current;
+    }
+
+    const request = (async () => {
+      try {
+        const token = await retryTransientRequest(() => getAccessToken());
+        const data = await retryTransientRequest(() => getStaffWorkspace({ data: { token } }));
+        setWorkspace(data);
+
+        let teamFailed = false;
+        if (data.staffRole === "admin") {
+          try {
+            setTeam(await retryTransientRequest(() => adminListStaff({ data: { token } })));
+          } catch {
+            teamFailed = true;
+          }
+        }
+
+        const sectionErrors = data.sectionErrors || [];
+        if (sectionErrors.length || teamFailed) {
+          const labels = {
+            orders: "commandes",
+            products: "stocks et produits",
+            payments: "paiements",
+            profile: "profil de l'employé",
+          };
+          const sections = sectionErrors.map(key => labels[key] || key);
+          if (teamFailed) sections.push("liste de l'équipe");
+          setNotice("Certaines informations sont temporairement indisponibles (" + sections.join(", ") + "). Les autres tâches restent accessibles. Réessayez l'actualisation.");
+          setLoadWarning(true);
+        } else {
+          setNotice("");
+          setLoadWarning(false);
+        }
+      } catch (error) {
+        setNotice(workspace
+          ? "La connexion a échoué pendant l'actualisation. Les informations déjà affichées restent disponibles."
+          : "Votre espace de travail ne répond pas pour le moment. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
+        setLoadWarning(true);
+      }
+    })();
+
+    loadRequestRef.current = request;
     try {
-      const token = await getAccessToken();
-      const data = await getStaffWorkspace({ data: { token } });
-      setWorkspace(data);
-      if (data.staffRole === "admin") setTeam(await adminListStaff({ data: { token } }));
-      setNotice("");
-    } catch (error) {
-      setNotice(error.message || "Impossible de charger cet espace.");
+      return await request;
+    } finally {
+      if (loadRequestRef.current === request) loadRequestRef.current = null;
+      if (loadQueuedRef.current) {
+        loadQueuedRef.current = false;
+        setTimeout(() => void load(), 400);
+      }
     }
   }
   useEffect(() => { load(); }, []);
@@ -90,14 +139,14 @@ function StaffPage() {
           <h1>Bonjour{workspace?.profile?.display_name ? ", " + workspace.profile.display_name : ""}</h1>
           <p>{roleLabels[role] || "Espace réservé au personnel"} · Les tâches affichées dépendent de vos autorisations.</p>
         </div>
-        {notice && <div className="form-message admin-notice" role="status">{notice}</div>}
+        {notice && <div className="form-message admin-notice" role="status"><span>{notice}</span>{loadWarning && <button type="button" className="text-button" onClick={() => void load()}>Réessayer</button>}</div>}
         {workspace && <StaffNav access={{level: role}} />}
         {workspace && <>
           <div className="admin-stat-grid">
-            <Stat label="Commandes à traiter" value={workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />
-            <Stat label="Produits suivis" value={workspace.products.length} />
-            <Stat label="Alertes de stock" value={workspace.products.filter(p => p.is_active && p.stock <= p.low_stock_threshold).length} />
-            <Stat label="Paiements récents" value={workspace.payments.length} />
+            <Stat label="Commandes à traiter" value={workspace.sectionErrors?.includes("orders") ? "—" : workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />
+            <Stat label="Produits suivis" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.length} />
+            <Stat label="Alertes de stock" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.filter(p => p.is_active && p.stock <= p.low_stock_threshold).length} />
+            <Stat label="Paiements récents" value={workspace.sectionErrors?.includes("payments") ? "—" : workspace.payments.length} />
           </div>
 
           {canHandleOrders && <section className="commerce-panel staff-section">
@@ -117,7 +166,8 @@ function StaffPage() {
                   {order.status === "ready_for_delivery" && <span className="staff-done">En attente du livreur</span>}
                 </div>
               </article>)}
-              {!workspace.orders.length && <p className="muted-note">Aucune commande active.</p>}
+              {workspace.sectionErrors?.includes("orders") && <p className="muted-note">Les commandes ne peuvent pas être actualisées pour le moment. N’interprétez pas cette liste comme vide ; réessayez.</p>}
+              {!workspace.sectionErrors?.includes("orders") && !workspace.orders.length && <p className="muted-note">Aucune commande active.</p>}
             </div>
           </section>}
 
@@ -129,6 +179,7 @@ function StaffPage() {
                 <span className={product.stock <= product.low_stock_threshold ? "staff-stock-low" : "staff-stock-ok"}>{product.stock} en stock</span>
                 <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("Variation du stock (ex. 8 pour ajouter, -2 pour retirer)"); if (value !== null && value.trim() && Number.isInteger(Number(value)) && Number(value) !== 0) act(staffAdjustStock, { productId: product.id, delta: Number(value), note: "Mouvement saisi depuis l'espace équipe" }); }}>Ajuster</button>
               </div>)}
+              {workspace.sectionErrors?.includes("products") && <p className="muted-note">La liste des produits et du stock est temporairement indisponible. Réessayez l’actualisation.</p>}
             </div>
           </section>}
 
@@ -140,7 +191,8 @@ function StaffPage() {
                 <strong>{Number(payment.amount).toLocaleString("fr-HT")} HTG</strong>
                 <span>{statusLabels[payment.status] || payment.status}</span>
               </div>)}
-              {!workspace.payments.length && <p className="muted-note">Aucun paiement enregistré.</p>}
+              {workspace.sectionErrors?.includes("payments") && <p className="muted-note">Les paiements ne peuvent pas être actualisés pour le moment. Réessayez.</p>}
+              {!workspace.sectionErrors?.includes("payments") && !workspace.payments.length && <p className="muted-note">Aucun paiement enregistré.</p>}
             </div>
             <p className="muted-note">Les paiements mobiles ne sont pas encore activés. Un statut « payé » n'est affiché qu'après confirmation enregistrée côté serveur.</p>
           </section>}
