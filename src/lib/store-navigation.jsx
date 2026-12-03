@@ -165,7 +165,21 @@ function LeafletRouteMap({ origin, currentPosition, destination, route }) {
     }, false);
   }, [origin, currentPosition, destination, route]);
 
-  return <div className="lama-route-map" ref={elementRef} aria-label="Carte et itinéraire vers Lama Market" />;
+  const recenterMap = () => {
+    const point = valuesRef.current.currentPosition || valuesRef.current.origin;
+    if (mapRef.current && point) {
+      mapRef.current.setView([point.latitude, point.longitude], Math.max(mapRef.current.getZoom(), 15));
+    }
+  };
+
+  return (
+    <>
+      <div className="lama-route-map" ref={elementRef} aria-label="Carte et itinéraire vers Lama Market" />
+      <button type="button" className="lama-route-recenter" onClick={recenterMap} aria-label="Recentrer sur ma position">
+        <LocateFixed size={19} />
+      </button>
+    </>
+  );
 }
 
 function syncMapLayers(L, map, values, refs, fitRoute) {
@@ -206,19 +220,24 @@ function syncMapLayers(L, map, values, refs, fitRoute) {
     }
   }
 
-  if (refs.routeLineRef.current) {
-    map.removeLayer(refs.routeLineRef.current);
+  const routeKey = values.route?.coordinates?.length > 1 ?
+    JSON.stringify(values.route.coordinates) : "";
+  const previousRouteKey = refs.routeLineRef.current?._lamaRouteKey || "";
+  if (routeKey !== previousRouteKey) {
+    if (refs.routeLineRef.current) map.removeLayer(refs.routeLineRef.current);
     refs.routeLineRef.current = null;
-  }
-  if (values.route?.coordinates?.length > 1) {
-    refs.routeLineRef.current = L.polyline(values.route.coordinates, {
-      color: "#176b45",
-      weight: 6,
-      opacity: 0.88,
-      lineCap: "round",
-      lineJoin: "round",
-    }).addTo(map);
-    fitRoute = true;
+    if (routeKey) {
+      const line = L.polyline(values.route.coordinates, {
+        color: "#176b45",
+        weight: 6,
+        opacity: 0.88,
+        lineCap: "round",
+        lineJoin: "round",
+      }).addTo(map);
+      line._lamaRouteKey = routeKey;
+      refs.routeLineRef.current = line;
+      fitRoute = true;
+    }
   }
 
   if (fitRoute && refs.userMarkerRef.current && refs.destinationMarkerRef.current) {
@@ -228,8 +247,6 @@ function syncMapLayers(L, map, values, refs, fitRoute) {
     ]);
     if (refs.routeLineRef.current) bounds.extend(refs.routeLineRef.current.getBounds());
     map.fitBounds(bounds.pad(0.16), { maxZoom: 16 });
-  } else if (point) {
-    map.panTo([point.latitude, point.longitude], { animate: false });
   }
 }
 
