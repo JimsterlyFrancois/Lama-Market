@@ -100,7 +100,7 @@ function AdminPage(){
     const results=await mapWithConcurrency(requests,async([key,label,run])=>{
      try{return {key,label,value:await retryTransientRequest(run),error:null};}
      catch(error){return {key,label,error};}
-    },3);
+    },2);
     const byKey=Object.fromEntries(results.map(result=>[result.key,result]));
     const failures=results.filter(result=>result.error);
     const sessionFailure=failures.find(result=>result.error?.status===401);
@@ -111,7 +111,16 @@ function AdminPage(){
     const isReady=key=>byKey[key]&&!byKey[key].error;
     const dashboardSectionErrors=isReady("dashboard")?(byKey.dashboard.value.sectionErrors||[]):[];
     if(isReady("dashboard")){
-     setData({...byKey.dashboard.value,clientSectionErrors:failures.map(result=>result.key)});
+     const value=byKey.dashboard.value;
+     setData(previous=>({
+      ...value,
+      stats:dashboardSectionErrors.includes("stats")?previous?.stats??null:value.stats,
+      orders:dashboardSectionErrors.includes("orders")?previous?.orders??value.orders:value.orders,
+      lowStock:dashboardSectionErrors.includes("lowStock")?previous?.lowStock??value.lowStock:value.lowStock,
+      couriers:dashboardSectionErrors.includes("couriers")?previous?.couriers??value.couriers:value.couriers,
+      products:dashboardSectionErrors.includes("products")?previous?.products??value.products:value.products,
+      clientSectionErrors:failures.map(result=>result.key),
+     }));
     }else if(!data&&results.some(result=>!result.error&&result.key!=="appearance")){
      // Another protected ADM endpoint has verified the role. Keep the workspace
      // navigable even if the summary request alone failed.
@@ -682,9 +691,10 @@ function AdminPage(){
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Affecter les livraisons</h2>
      {deliveries.filter(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status)).map(d=><div className="admin-order-line delivery-admin-line" key={d.id}>
       <div><strong>{d.order_number} · {d.address_snapshot?.recipientName}</strong><small>{d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}</small><small>{d.address_snapshot?.area} · {d.address_snapshot?.city} · {d.failure_reason||""}</small></div>
-      <select defaultValue="" onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
+      <select defaultValue="" disabled={data.sectionErrors?.includes("couriers")} onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
      </div>)}
      {data.clientSectionErrors?.includes("deliveries")&&<p className="muted-note">La liste des livraisons n’a pas pu être chargée. Aucune mission n’a été modifiée ; réessayez avant de conclure qu’il n’y a rien à affecter.</p>}
+     {data.sectionErrors?.includes("couriers")&&<p className="muted-note">La liste des livreurs est indisponible. Les affectations sont désactivées jusqu’à son rétablissement.</p>}
      {!data.clientSectionErrors?.includes("deliveries")&&!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
     </section>
 
