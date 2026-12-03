@@ -131,7 +131,18 @@ function AdminPage(){
      });
     }
     if(isReady("deliveries"))setDeliveries(byKey.deliveries.value);
-    if(isReady("reports"))setReports(byKey.reports.value);
+    const reportSectionErrors=isReady("reports")?(byKey.reports.value.sectionErrors||[]):[];
+    if(isReady("reports")){
+     const nextReports=byKey.reports.value;
+     setReports(previous=>({
+      ...nextReports,
+      summary:reportSectionErrors.includes("summary")?previous?.summary??nextReports.summary:nextReports.summary,
+      daily:reportSectionErrors.includes("daily")?previous?.daily??nextReports.daily:nextReports.daily,
+      topProducts:reportSectionErrors.includes("topProducts")?previous?.topProducts??nextReports.topProducts:nextReports.topProducts,
+      paymentMethods:reportSectionErrors.includes("paymentMethods")?previous?.paymentMethods??nextReports.paymentMethods:nextReports.paymentMethods,
+      stock:reportSectionErrors.includes("stock")?previous?.stock??nextReports.stock:nextReports.stock,
+     }));
+    }
     if(isReady("appearance")){
      const appearance=byKey.appearance.value;
      setCoverUrl(appearance.heroCoverUrl||"");
@@ -147,9 +158,11 @@ function AdminPage(){
     if(isReady("notifications"))setAdminNotifications(byKey.notifications.value);
 
     const dashboardLabels={stats:"indicateurs",orders:"commandes récentes",lowStock:"stocks",couriers:"livreurs",products:"catalogue"};
+    const reportLabels={summary:"résumé des ventes",daily:"historique journalier",topProducts:"produits les plus vendus",paymentMethods:"moyens de paiement",stock:"rapport des stocks"};
     const problems=[
      ...failures.map(result=>result.label),
      ...dashboardSectionErrors.map(key=>dashboardLabels[key]||key),
+     ...reportSectionErrors.map(key=>"rapports : "+(reportLabels[key]||key)),
     ];
     if(problems.length){
      const denied=failures.filter(result=>result.error?.status===403);
@@ -759,22 +772,24 @@ function AdminPage(){
     <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>
      <div className="staff-section-heading"><div><span className="section-kicker">ANALYSE COMMERCIALE</span><h2>Rapports et suivi commercial · 90 jours</h2></div></div>
      <div className="admin-stat-grid">
-      <Stat label="Commandes réglées" value={reports?.summary?.paid_orders??0}/>
-      <Stat label="Commandes totales" value={reports?.summary?.total_orders??0}/>
-      <Stat label="Montant encaissé" value={money.format(Number(reports?.summary?.net_collected||0))}/>
-      <Stat label="Montant brut reconnu" value={money.format(Number(reports?.summary?.gross_revenue||0))}/>
-      <Stat label="Panier moyen encaissé" value={money.format(Number(reports?.summary?.average_order||0))}/>
-      <Stat label="Paiements en attente" value={reports?.summary?.pending_payments??0}/>
-      <Stat label="Paiements échoués" value={reports?.summary?.failed_payments??0}/>
+      <Stat label="Commandes réglées" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.paid_orders??0}/>
+      <Stat label="Commandes totales" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.total_orders??0}/>
+      <Stat label="Montant encaissé" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.net_collected||0))}/>
+      <Stat label="Montant brut reconnu" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.gross_revenue||0))}/>
+      <Stat label="Panier moyen encaissé" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.average_order||0))}/>
+      <Stat label="Paiements en attente" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.pending_payments??0}/>
+      <Stat label="Paiements échoués" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.failed_payments??0}/>
      </div>
      <div className="report-export-actions">
-      <button className="text-button" onClick={()=>exportCsv("lama-market-ventes-90-jours.csv",reports?.daily||[],[{label:"Date",get:r=>r.sales_day},{label:"Commandes",get:r=>r.orders},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter ventes CSV</button>
+      <button className="text-button" disabled={!reports||reports.sectionErrors?.includes("daily")} onClick={()=>exportCsv("lama-market-ventes-90-jours.csv",reports?.daily||[],[{label:"Date",get:r=>r.sales_day},{label:"Commandes",get:r=>r.orders},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter ventes CSV</button>
       <button className="text-button" onClick={()=>exportCsv("lama-market-produits-vendus.csv",reports?.topProducts||[],[{label:"Produit",get:r=>r.product_name},{label:"Quantité",get:r=>r.quantity},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter produits CSV</button>
       <button className="text-button" onClick={()=>exportCsv("lama-market-stocks.csv",reports?.stock||[],[{label:"Produit",get:r=>r.name},{label:"SKU",get:r=>r.sku},{label:"Catégorie",get:r=>r.category},{label:"Stock",get:r=>r.stock},{label:"Seuil",get:r=>r.low_stock_threshold},{label:"Actif",get:r=>r.is_active}])}>Exporter stocks CSV</button>
       <button className="text-button" onClick={()=>exportCsv("lama-market-paiements.csv",payments,[{label:"Commande",get:r=>r.order_number},{label:"Client",get:r=>r.customer_name},{label:"Méthode",get:r=>r.method},{label:"Fournisseur",get:r=>r.provider},{label:"Montant HTG",get:r=>r.amount},{label:"Statut",get:r=>r.status},{label:"Référence",get:r=>r.external_reference},{label:"Date",get:r=>r.created_at}])}>Exporter paiements CSV</button>
      </div>
+     {reports?.sectionErrors?.length>0&&<p className="muted-note">Certaines données de rapport sont temporairement indisponibles ({reports.sectionErrors.map(key=>reportLabels[key]||key).join(", ")}). Les autres rapports restent consultables ; réessayez l’actualisation.</p>}
      <h3>Historique des ventes</h3>
-     <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Date</th><th>Commandes encaissées</th><th>Ventes HTG</th></tr></thead><tbody>{reports?.daily.map(d=><tr key={d.sales_day}><td>{new Date(d.sales_day).toLocaleDateString("fr-FR")}</td><td>{d.orders}</td><td>{money.format(Number(d.sales))}</td></tr>)}</tbody></table></div>
+     <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Date</th><th>Commandes encaissées</th><th>Ventes HTG</th></tr></thead><tbody>{(reports?.daily||[]).map(d=><tr key={d.sales_day}><td>{new Date(d.sales_day).toLocaleDateString("fr-FR")}</td><td>{d.orders}</td><td>{money.format(Number(d.sales))}</td></tr>)}</tbody></table></div>
+     {reports?.sectionErrors?.includes("daily")&&<p className="muted-note">L’historique journalier n’a pas été actualisé. Les données ne doivent pas être considérées comme nulles.</p>}
      <h3>Produits les plus vendus</h3>
      {(reports?.topProducts||[]).map((p,i)=><div className="table-line" key={p.product_name}><span>{i+1}. {p.product_name}</span><span>{p.quantity} vendu(s)</span><strong>{money.format(Number(p.sales))}</strong></div>)}
      <h3>État des stocks</h3>
