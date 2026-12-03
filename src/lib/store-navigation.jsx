@@ -201,6 +201,7 @@ function syncMapLayers(L, map, values, refs, fitRoute) {
     if (!refs.userMarkerRef.current) {
       refs.userMarkerRef.current = L.marker([point.latitude, point.longitude], { icon: userIcon })
         .addTo(map).bindPopup("Votre position");
+      fitRoute = true;
     } else {
       refs.userMarkerRef.current.setLatLng([point.latitude, point.longitude]);
     }
@@ -212,6 +213,7 @@ function syncMapLayers(L, map, values, refs, fitRoute) {
         [values.destination.latitude, values.destination.longitude],
         { icon: destinationIcon },
       ).addTo(map).bindPopup("Lama Market");
+      fitRoute = true;
     } else {
       refs.destinationMarkerRef.current.setLatLng([
         values.destination.latitude,
@@ -397,7 +399,9 @@ export function StoreNavigationProvider({ children }) {
   const value = useMemo(() => ({
     openMapPreview,
     isPreparing,
-  }), [openMapPreview, isPreparing]);
+    isActive: status === "active",
+    showMap,
+  }), [openMapPreview, isPreparing, status, showMap]);
 
   return (
     <StoreNavigationContext.Provider value={value}>
@@ -415,7 +419,7 @@ export function StoreNavigationProvider({ children }) {
                   {status === "active" ? (
                     <button type="button" className="lama-route-icon-button" onClick={minimizeMap} aria-label="Réduire la carte et continuer dans Lama Market"><ChevronDown size={21} /></button>
                   ) : (
-                    <button type="button" className="lama-route-icon-button" onClick={stopNavigation} aria-label="Fermer la carte"><X size={21} /></button>
+                    <button type="button" className="lama-route-icon-button" onClick={stopNavigation} disabled={isCalculating} aria-label="Fermer la carte"><X size={21} /></button>
                   )}
                 </header>
                 <div className="lama-route-map-stage">
