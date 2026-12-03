@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { mapWithConcurrency } from "./resilient-load";
 import { MAX_GPS_ACCURACY_METERS } from "./geolocation";
 async function getDb() { return (await import("./db.server")).getDb(); }
 async function ensureCustomer(token) { return (await import("./auth.server")).ensureCustomer(token); }
@@ -310,14 +311,14 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).validator((da
     ["products", () => db.query("select p.id,p.name,p.description,p.category,p.price,p.old_price,p.discount_ends_at,p.stock,p.is_active,p.image_url,p.sku,p.slug,p.low_stock_threshold,coalesce((select json_agg(json_build_object('id',pi.id,'storage_key',pi.storage_key,'alt_text',pi.alt_text,'is_primary',pi.is_primary,'sort_order',pi.sort_order) order by pi.is_primary desc,pi.sort_order,pi.created_at) from public.product_images pi where pi.product_id=p.id),'[]'::json) images from public.products p where p.deleted_at is null order by p.created_at desc limit 100").then(result => result.rows)],
   ];
 
-  const results = await Promise.all(requests.map(async ([key, run]) => {
+  const results = await mapWithConcurrency(requests, async ([key, run]) => {
     try {
       return { key, value: await run(), failed: false };
     } catch (error) {
       console.error("[admin-dashboard] section unavailable:", key, error?.code || error?.name || "database_error");
       return { key, value: null, failed: true };
     }
-  }));
+  }, 2);
   const sections = Object.fromEntries(results.map(result => [result.key, result]));
   const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
   const imageBase = endpoint ? `${endpoint}/product-images/` : "";
@@ -557,8 +558,8 @@ export const getMyNotifications = createServerFn({ method: "GET" }).validator((d
 export const getAdminReports = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token,["admin"]);
   const db=await getDb();
-  const [summary,daily,top,paymentMethods,stock]=await Promise.all([
-    db.query(`select count(*) filter(where o.payment_status in ('paid','cash_collected','partially_refunded','refunded'))::int paid_orders,
+  const requests=[
+    ["summary",()=>db.query(`select count(*) filter(where o.payment_status in ('paid','cash_collected','partially_refunded','refunded'))::int paid_orders,
       count(*)::int total_orders,
       coalesce(sum(o.total) filter(where o.payment_status in ('paid','cash_collected','partially_refunded','refunded')),0)::numeric(12,2) gross_revenue,
       coalesce(sum(o.total-coalesce((select sum(r.amount) from public.payment_refunds r where r.order_id=o.id and r.status='completed'),0))
@@ -567,22 +568,37 @@ export const getAdminReports = createServerFn({ method: "GET" }).validator((data
         filter(where o.payment_status in ('paid','cash_collected','partially_refunded') and o.total>coalesce((select sum(r.amount) from public.payment_refunds r where r.order_id=o.id and r.status='completed'),0)),0)::numeric(12,2) average_order,
       count(*) filter(where o.payment_status='pending')::int pending_payments,
       count(*) filter(where o.payment_status='failed')::int failed_payments
-      from public.orders o`),
-    db.query(`select date_trunc('day',o.created_at)::date as sales_day,count(*)::int orders,
+      from public.orders o`).then(result=>result.rows[0]||null)],
+    ["daily",()=>db.query(`select date_trunc('day',o.created_at)::date as sales_day,count(*)::int orders,
       coalesce(sum(o.total-coalesce((select sum(r.amount) from public.payment_refunds r where r.order_id=o.id and r.status='completed'),0)),0)::numeric(12,2) sales
       from public.orders o where o.created_at>=now()-interval '90 days'
         and o.payment_status in ('paid','cash_collected','partially_refunded','refunded')
-        and o.status<>'cancelled' group by 1 order by 1`),
-    db.query("select oi.product_name,sum(oi.quantity)::int quantity,sum(oi.line_total)::numeric(12,2) sales from public.order_items oi join public.orders o on o.id=oi.order_id where o.payment_status in ('paid','cash_collected','partially_refunded','refunded') and o.status<>'cancelled' and o.delivery_status<>'returned' group by oi.product_name order by quantity desc limit 20"),
-    db.query(`select p.method,count(*)::int transactions,
+        and o.status<>'cancelled' group by 1 order by 1`).then(result=>result.rows)],
+    ["topProducts",()=>db.query("select oi.product_name,sum(oi.quantity)::int quantity,sum(oi.line_total)::numeric(12,2) sales from public.order_items oi join public.orders o on o.id=oi.order_id where o.payment_status in ('paid','cash_collected','partially_refunded','refunded') and o.status<>'cancelled' and o.delivery_status<>'returned' group by oi.product_name order by quantity desc limit 20").then(result=>result.rows)],
+    ["paymentMethods",()=>db.query(`select p.method,count(*)::int transactions,
       coalesce(sum(p.amount-coalesce((select sum(r.amount) from public.payment_refunds r where r.payment_id=p.id and r.status='completed'),0))
         filter(where p.status in ('paid','cash_collected','partially_refunded','refunded')),0)::numeric(12,2) collected,
       count(*) filter(where p.status='pending')::int pending,
       count(*) filter(where p.status='failed')::int failed
-      from public.payments p group by p.method order by p.method`),
-    db.query("select id,name,sku,category,stock,low_stock_threshold,is_active from public.products where deleted_at is null order by stock asc,name limit 500"),
-  ]);
-  return {summary:summary.rows[0],daily:daily.rows,topProducts:top.rows,paymentMethods:paymentMethods.rows,stock:stock.rows};
+      from public.payments p group by p.method order by p.method`).then(result=>result.rows)],
+    ["stock",()=>db.query("select id,name,sku,category,stock,low_stock_threshold,is_active from public.products where deleted_at is null order by stock asc,name limit 500").then(result=>result.rows)],
+  ];
+  const results=await mapWithConcurrency(requests,async([key,run])=>{
+    try{return {key,value:await run(),failed:false};}
+    catch(error){
+      console.error("[admin-reports] section unavailable:",key,error?.code||error?.name||"database_error");
+      return {key,value:null,failed:true};
+    }
+  },2);
+  const sections=Object.fromEntries(results.map(result=>[result.key,result]));
+  return {
+    summary:sections.summary.value,
+    daily:sections.daily.value||[],
+    topProducts:sections.topProducts.value||[],
+    paymentMethods:sections.paymentMethods.value||[],
+    stock:sections.stock.value||[],
+    sectionErrors:results.filter(result=>result.failed).map(result=>result.key),
+  };
 });
 
 
@@ -921,7 +937,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
     ["profile", () => db.query('select display_name,staff_role,phone from public.staff_members where user_id=$1', [staff.id]).then(result => result.rows[0] || null)],
   ];
 
-  const results = await Promise.all(requests.map(async ([key, run]) => {
+  const results = await mapWithConcurrency(requests, async ([key, run]) => {
     if (!run) return { key, value: key === "profile" ? null : [], failed: false };
     try {
       return { key, value: await run(), failed: false };
@@ -929,7 +945,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
       console.error("[staff-workspace] section unavailable:", key, error?.code || error?.name || "database_error");
       return { key, value: key === "profile" ? null : [], failed: true };
     }
-  }));
+  }, 2);
   const sections = Object.fromEntries(results.map(result => [result.key, result]));
   return {
     staffRole: staff.staffRole,
