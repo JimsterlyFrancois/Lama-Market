@@ -106,3 +106,50 @@ export function getPreciseCurrentPosition({maxAccuracyMeters=MAX_GPS_ACCURACY_ME
     .catch(error=>finish(reject,new Error(error?.message||"Impossible de démarrer le GPS de l'appareil.")));
   });
 }
+
+
+async function openNativeNavigation(destination) {
+  try {
+    const { Capacitor } = await import("@capacitor/core");
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return false;
+    const { GpsSatellite } = await import("lama-market-gps-satellite");
+    await GpsSatellite.openNavigation({ destination });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function openNavigationToCoordinates(latitude, longitude, label = "Destination", origin = null) {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    throw new Error("Les coordonnées de destination ne sont pas valides.");
+  }
+  const destination = lat + "," + lon;
+  if (await openNativeNavigation(destination)) return true;
+
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("destination", destination);
+  url.searchParams.set("travelmode", "driving");
+  if (origin && Number.isFinite(Number(origin.latitude)) && Number.isFinite(Number(origin.longitude))) {
+    url.searchParams.set("origin", Number(origin.latitude) + "," + Number(origin.longitude));
+  }
+  window.location.assign(url.toString());
+  return true;
+}
+
+export async function openNavigationToAddress(address) {
+  const destination = String(address || "").trim();
+  if (!destination) throw new Error("L'adresse du destinataire est manquante.");
+  if (await openNativeNavigation(destination)) return true;
+
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("destination", destination);
+  url.searchParams.set("travelmode", "driving");
+  window.location.assign(url.toString());
+  return true;
+}

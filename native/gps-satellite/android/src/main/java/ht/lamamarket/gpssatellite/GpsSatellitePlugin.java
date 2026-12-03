@@ -2,6 +2,8 @@ package ht.lamamarket.gpssatellite;
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.Intent;
+import android.net.Uri;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -86,6 +88,35 @@ public class GpsSatellitePlugin extends Plugin {
       stopExistingWatch(watchId,manager);call.reject("L'autorisation précise est nécessaire pour le GPS satellite.",e);
     } catch(Exception e) {
       stopExistingWatch(watchId,manager);call.reject("Impossible de démarrer le GPS satellite.",e);
+    }
+  }
+
+  @PluginMethod
+  public void openNavigation(PluginCall call) {
+    String destination = call.getString("destination");
+    if (destination == null || destination.trim().isEmpty()) {
+      call.reject("Destination GPS manquante.");
+      return;
+    }
+    try {
+      Uri navigationUri = Uri.parse("google.navigation:q=" + Uri.encode(destination.trim()));
+      Intent intent = new Intent(Intent.ACTION_VIEW, navigationUri);
+      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+        Uri mapUri = Uri.parse("geo:0,0?q=" + Uri.encode(destination.trim()));
+        intent = new Intent(Intent.ACTION_VIEW, mapUri);
+      }
+      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+        call.reject("Aucune application de navigation GPS n'est installée sur cet appareil.");
+        return;
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(intent);
+      JSObject result = new JSObject();
+      result.put("opened", true);
+      result.put("destination", destination.trim());
+      call.resolve(result);
+    } catch (Exception error) {
+      call.reject("Impossible d'ouvrir l'application de navigation GPS.", error);
     }
   }
 
