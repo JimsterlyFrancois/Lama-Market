@@ -1,9 +1,10 @@
 import { useEffect,useRef,useState } from "react";
+import { PackagePlus, ClipboardList, Truck, MapPin, MoreHorizontal } from "lucide-react";
 import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getPositionForPreview,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
+import { getPositionForPreview,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS,openNavigationToCoordinates } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
  adminCreateCourier,adminAssignCourier,adminUpdateOrderStatus,adminAdjustStock,getProductImageUploadUrl,
@@ -26,6 +27,7 @@ const ADMIN_TABS=[
  {id:"payments",label:"Paiements"},{id:"promotions",label:"Promotions"},{id:"inventory",label:"Inventaire"},
  {id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
 ];
+const CORE_ADMIN_TAB_IDS=new Set(["overview","products","orders","delivery","field"]);
 const emptyZone={name:"",department:"",city:"Cap-Haïtien",area:"",fee:"",freeFrom:"",minDays:"1",maxDays:"3",isActive:true};
 const emptyCourier={email:"",displayName:"",phone:"",employmentType:"mandated"};
 const emptyStaff={email:"",displayName:"",phone:"",staffRole:"fulfillment"};
@@ -65,6 +67,7 @@ function AdminPage(){
  const [coupon,setCoupon]=useState(emptyCoupon),[editingCoupon,setEditingCoupon]=useState("");
  const [history,setHistory]=useState([]),[historyProduct,setHistoryProduct]=useState("");
  const [activeTab,setActiveTab]=useState("overview");
+ const [showMoreTabs,setShowMoreTabs]=useState(false);
  const [imageSearchResults,setImageSearchResults]=useState([]),[imageSearchBusy,setImageSearchBusy]=useState(false),[selectedImageId,setSelectedImageId]=useState("");
  const [productCode,setProductCode]=useState("");
  const [codeLookupBusy,setCodeLookupBusy]=useState(false);
@@ -439,13 +442,33 @@ function AdminPage(){
  }
 
  const selectedFieldCourierData=fieldCouriers.find(row=>row.courier_id===selectedFieldCourier)||null;
+ const visibleAdminTabs=ADMIN_TABS.filter(tab=>CORE_ADMIN_TAB_IDS.has(tab.id)||showMoreTabs||tab.id===activeTab);
+ async function openSelectedCourierInMaps(){
+  if(!selectedFieldCourierData||selectedFieldCourierData.latitude==null||selectedFieldCourierData.longitude==null)return;
+  try{
+   await openNavigationToCoordinates(
+    Number(selectedFieldCourierData.latitude),
+    Number(selectedFieldCourierData.longitude),
+    selectedFieldCourierData.courier_name||"Livreur Lama Market",
+   );
+  }catch(error){setMessage(error.message||"Impossible d'ouvrir la navigation GPS.");}
+ }
  return <main className="commerce-page">
   <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
-   <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
+   <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Accès rapide aux tâches quotidiennes de la boutique.</p></div>
+   {data&&<div className="admin-quick-actions" aria-label="Actions rapides">
+    <button type="button" onClick={()=>setActiveTab("products")}><PackagePlus size={17}/>Ajouter un produit</button>
+    <button type="button" onClick={()=>setActiveTab("orders")}><ClipboardList size={17}/>Commandes</button>
+    <button type="button" onClick={()=>setActiveTab("delivery")}><Truck size={17}/>Livraisons</button>
+    <button type="button" onClick={()=>setActiveTab("field")}><MapPin size={17}/>GPS des livreurs</button>
+   </div>}
    {message&&<div className="form-message admin-notice" role="status">{message}</div>}
    {data&&<nav className="admin-tabs" aria-label="Navigation du tableau de bord">
-    {ADMIN_TABS.map(tab=><button key={tab.id} type="button" className={activeTab===tab.id?"admin-tab-button active":"admin-tab-button"} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}>{tab.label}</button>)}
+    {visibleAdminTabs.map(tab=><button key={tab.id} type="button" className={activeTab===tab.id?"admin-tab-button active":"admin-tab-button"} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}>{tab.label}</button>)}
+    <button type="button" className="admin-tabs-more-button" aria-expanded={showMoreTabs} onClick={()=>setShowMoreTabs(value=>!value)}>
+     <MoreHorizontal size={16}/>{showMoreTabs?"Moins":"Plus"}
+    </button>
    </nav>}
    {data&&<>
     {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
@@ -697,7 +720,10 @@ function AdminPage(){
          ? <>
           <iframe className="field-courier-map" title={"Position GPS de "+selectedFieldCourierData.courier_name} src={courierMapEmbedUrl(selectedFieldCourierData)} loading="lazy" referrerPolicy="no-referrer-when-downgrade"/>
           <p className="muted-note">Dernière position reçue : {new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")}{selectedFieldCourierData.accuracy_m!=null?" · Précision GPS ±"+Math.round(Number(selectedFieldCourierData.accuracy_m))+" m":""}</p>
-          <a className="text-button" href={"https://www.openstreetmap.org/?mlat="+selectedFieldCourierData.latitude+"&mlon="+selectedFieldCourierData.longitude+"#map=16/"+selectedFieldCourierData.latitude+"/"+selectedFieldCourierData.longitude} target="_blank" rel="noreferrer">Ouvrir dans OpenStreetMap</a>
+          <div className="admin-map-actions">
+           <button type="button" className="admin-gps-open-button" onClick={openSelectedCourierInMaps}><MapPin size={16}/>Ouvrir dans Google Maps</button>
+           <a className="text-button" href={"https://www.openstreetmap.org/?mlat="+selectedFieldCourierData.latitude+"&mlon="+selectedFieldCourierData.longitude+"#map=16/"+selectedFieldCourierData.latitude+"/"+selectedFieldCourierData.longitude} target="_blank" rel="noreferrer">OpenStreetMap</a>
+          </div>
          </>
          : <p className="muted-note">{selectedFieldCourierData.recorded_at
           ?"Dernière position reçue le "+new Date(selectedFieldCourierData.recorded_at).toLocaleString("fr-FR")+". Aucune actualisation GPS depuis plus d'une minute ; cette ancienne position n'est pas affichée."

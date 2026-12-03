@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lama Market",
+  "version": "1.0.0",
+  "identifier": "ht.lamamarket.desktop",
+  "build": {
+    "frontendDist": "../desktop-fallback"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Lama Market",
+        "url": "https://lama-market.vercel.app",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 880,
+        "minHeight": 640,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "both"
+      }
+    },
+    "icon": [
+      "icons/lama-market.ico"
+    ]
+  }
+}

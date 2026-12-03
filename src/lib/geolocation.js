@@ -1,184 +1,155 @@
 export const MAX_GPS_ACCURACY_METERS = 1000;
-
 export function getPositionAccuracy(position) {
-  const accuracy = Number(position?.coords?.accuracy);
-  return Number.isFinite(accuracy) && accuracy > 0 ? accuracy : null;
+  const accuracy=Number(position?.coords?.accuracy);
+  return Number.isFinite(accuracy)&&accuracy>0?accuracy:null;
 }
-
-export function isPrecisePosition(position, maxAccuracyMeters = MAX_GPS_ACCURACY_METERS) {
-  const accuracy = getPositionAccuracy(position);
-  return accuracy !== null && accuracy <= maxAccuracyMeters;
+export function isPrecisePosition(position,maxAccuracyMeters=MAX_GPS_ACCURACY_METERS) {
+  const accuracy=getPositionAccuracy(position);
+  return accuracy!==null&&accuracy<=maxAccuracyMeters;
 }
-
 export function formatPositionAccuracy(accuracyMeters) {
-  const accuracy = Number(accuracyMeters);
-  if (!Number.isFinite(accuracy) || accuracy <= 0) return "précision inconnue";
-  return accuracy >= 1000
-    ? "±" + (accuracy / 1000).toFixed(1) + " km"
-    : "±" + Math.round(accuracy) + " m";
+  const accuracy=Number(accuracyMeters);
+  if(!Number.isFinite(accuracy)||accuracy<=0)return "précision inconnue";
+  return accuracy>=1000?"±"+(accuracy/1000).toFixed(1)+" km":"±"+Math.round(accuracy)+" m";
+}
+function toNativePosition(event) {
+  return {coords:{
+    latitude:Number(event.latitude),longitude:Number(event.longitude),accuracy:Number(event.accuracy),
+    altitude:Number.isFinite(Number(event.altitude))?Number(event.altitude):null,altitudeAccuracy:null,
+    heading:Number.isFinite(Number(event.heading))?Number(event.heading):null,
+    speed:Number.isFinite(Number(event.speed))?Number(event.speed):null,
+  },timestamp:Number(event.timestamp)||Date.now()};
 }
 
-/**
- * Capture a position for the administration map preview.
- * Coordinates are surfaced as soon as the browser provides them; the best
- * available reading is returned after the precision threshold or timeout.
- * The caller must label coarse readings and obtain confirmation before saving.
- */
-export function getPositionForPreview({
-  maxAccuracyMeters = MAX_GPS_ACCURACY_METERS,
-  timeoutMs = 25000,
-  onPosition,
-} = {}) {
-  return new Promise((resolve, reject) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      reject(new Error("La géolocalisation n'est pas disponible sur cet appareil."));
-      return;
-    }
+/** Android APK: native GPS_PROVIDER only. Browser builds use the OS browser provider. */
+async function startPositionWatch(onSuccess,onError,options={}) {
+  let nativeAndroid=false;
+  try {
+    const {Capacitor}=await import("@capacitor/core");
+    nativeAndroid=Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android";
+  } catch { nativeAndroid=false; }
 
-    let watchId = null;
-    let timeoutId = null;
-    let bestPosition = null;
-    let settled = false;
-
-    const cleanup = () => {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
-
-    const finish = (callback, value) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      callback(value);
-    };
-
+  if(nativeAndroid) {
+    const {GpsSatellite}=await import("lama-market-gps-satellite");
+    const watchId="lama-gps-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+    let active=true,locationHandle,errorHandle;
+    const removeListeners=async()=>{try{await locationHandle?.remove();}catch{} try{await errorHandle?.remove();}catch{}};
+    locationHandle=await GpsSatellite.addListener("gpsLocation",event=>{
+      if(active&&event?.watchId===watchId)onSuccess(toNativePosition(event));
+    });
+    errorHandle=await GpsSatellite.addListener("gpsError",event=>{
+      if(active&&event?.watchId===watchId)onError({code:Number(event.code)||2,message:event.message||"Signal GPS indisponible."});
+    });
     try {
-      watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          const latitude = Number(position?.coords?.latitude);
-          const longitude = Number(position?.coords?.longitude);
-          const accuracy = getPositionAccuracy(position);
-          if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-              !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
-              accuracy === null) return;
-
-          if (!bestPosition || accuracy < getPositionAccuracy(bestPosition)) {
-            bestPosition = position;
-            try {
-              onPosition?.(position);
-            } catch {
-              // A preview callback must never break the underlying GPS watch.
-            }
-          }
-
-          if (accuracy <= maxAccuracyMeters) {
-            finish(resolve, position);
-          }
-        },
-        (error) => {
-          if (error?.code === 1) {
-            finish(reject, new Error(
-              "Autorisez la localisation dans les réglages de l'appareil et du navigateur.",
-            ));
-          }
-          // Keep waiting for a usable reading after transient GPS errors.
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs },
-      );
-
-      timeoutId = setTimeout(() => {
-        if (bestPosition) {
-          finish(resolve, bestPosition);
-          return;
-        }
-        finish(reject, new Error(
-          "Aucune coordonnée GPS n'a été reçue. Activez la localisation de l'appareil et réessayez.",
-        ));
-      }, timeoutMs);
-    } catch {
-      finish(reject, new Error(
-        "Impossible de démarrer la géolocalisation. Vérifiez les autorisations du navigateur.",
-      ));
+      await GpsSatellite.startWatching({watchId,minTimeMs:Math.max(1000,Number(options.minimumUpdateIntervalMs)||3000)});
+    } catch(error) {
+      active=false;await removeListeners();
+      throw new Error(error?.message||"Impossible de démarrer le GPS satellite de cet appareil.");
     }
+    return async()=>{
+      if(!active)return;active=false;
+      try{await GpsSatellite.stopWatching({watchId});}catch{}
+      await removeListeners();
+    };
+  }
+  if(typeof navigator==="undefined"||!navigator.geolocation)throw new Error("La géolocalisation n'est pas disponible sur cet appareil.");
+  const watchId=navigator.geolocation.watchPosition(onSuccess,onError,options);
+  return ()=>navigator.geolocation.clearWatch(watchId);
+}
+export function watchCurrentPosition(onSuccess,onError,options={}) {
+  return startPositionWatch(onSuccess,onError,options);
+}
+export function getPositionForPreview({maxAccuracyMeters=MAX_GPS_ACCURACY_METERS,timeoutMs=25000,onPosition}={}) {
+  return new Promise((resolve,reject)=>{
+    let stopWatching=null,timeoutId=null,bestPosition=null,settled=false;
+    const cleanup=()=>{if(timeoutId!==null)clearTimeout(timeoutId);if(stopWatching)void stopWatching();};
+    const finish=(callback,value)=>{if(settled)return;settled=true;cleanup();callback(value);};
+    timeoutId=setTimeout(()=>{
+      if(bestPosition){finish(resolve, bestPosition);return;}
+      finish(reject,new Error("Aucun signal GPS n'a été reçu. Activez le GPS de l'appareil, sortez à ciel ouvert et réessayez."));
+    },timeoutMs);
+    startPositionWatch(position=>{
+      const lat=Number(position?.coords?.latitude),lon=Number(position?.coords?.longitude),accuracy=getPositionAccuracy(position);
+      if(!Number.isFinite(lat)||lat < -90||lat>90||!Number.isFinite(lon)||lon < -180||lon>180||accuracy===null)return;
+      if(!bestPosition||accuracy<getPositionAccuracy(bestPosition)){
+        bestPosition=position;try{onPosition?.(position);}catch{}
+      }
+      if (accuracy <= maxAccuracyMeters)finish(resolve,position);
+    },error=>{
+      if(error?.code===1)finish(reject,new Error(error?.message||"Autorisez la localisation précise dans les réglages de l'appareil."));
+    },{ enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs })
+    .then(stop=>{if(settled)void stop();else stopWatching=stop;})
+    .catch(error=>finish(reject,new Error(error?.message||"Impossible de démarrer le GPS de l'appareil.")));
+  });
+}
+export function getPreciseCurrentPosition({maxAccuracyMeters=MAX_GPS_ACCURACY_METERS,timeoutMs=25000}={}) {
+  return new Promise((resolve,reject)=>{
+    let stopWatching=null,timeoutId=null,bestPosition=null,settled=false;
+    const cleanup=()=>{if(timeoutId!==null)clearTimeout(timeoutId);if(stopWatching)void stopWatching();};
+    const finish=(callback,value)=>{if(settled)return;settled=true;cleanup();callback(value);};
+    timeoutId=setTimeout(()=>{
+      const accuracy=getPositionAccuracy(bestPosition);
+      if(bestPosition&&accuracy!==null){
+        finish(reject,new Error("La position reçue est trop approximative ("+formatPositionAccuracy(accuracy)+"). Attendez un meilleur signal GPS ou réessayez à ciel ouvert."));
+        return;
+      }
+      finish(reject,new Error("Aucun signal GPS fiable n'a été reçu. Activez le GPS de l'appareil et réessayez."));
+    },timeoutMs);
+    startPositionWatch(position=>{
+      const accuracy=getPositionAccuracy(position);if(accuracy===null)return;
+      if(!bestPosition||accuracy<getPositionAccuracy(bestPosition))bestPosition=position;
+      if(accuracy<=maxAccuracyMeters)finish(resolve,position);
+    },error=>{
+      if(error?.code===1)finish(reject,new Error(error?.message||"Autorisez la localisation précise dans les réglages de l'appareil."));
+    },{ enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs, minimumUpdateIntervalMs: 3000 })
+    .then(stop=>{if(settled)void stop();else stopWatching=stop;})
+    .catch(error=>finish(reject,new Error(error?.message||"Impossible de démarrer le GPS de l'appareil.")));
   });
 }
 
-/**
- * Wait for a recent, sufficiently precise browser location.
- * watchPosition lets the device improve an initial IP/Wi-Fi estimate instead
- * of immediately accepting a stale or city-level position.
- */
-export function getPreciseCurrentPosition({
-  maxAccuracyMeters = MAX_GPS_ACCURACY_METERS,
-  timeoutMs = 25000,
-} = {}) {
-  return new Promise((resolve, reject) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      reject(new Error("La géolocalisation GPS n'est pas disponible sur cet appareil."));
-      return;
-    }
 
-    let watchId = null;
-    let timeoutId = null;
-    let bestPosition = null;
-    let settled = false;
+async function openNativeNavigation(destination) {
+  try {
+    const { Capacitor } = await import("@capacitor/core");
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return false;
+    const { GpsSatellite } = await import("lama-market-gps-satellite");
+    await GpsSatellite.openNavigation({ destination });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-    const cleanup = () => {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
+export async function openNavigationToCoordinates(latitude, longitude, label = "Destination", origin = null) {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    throw new Error("Les coordonnées de destination ne sont pas valides.");
+  }
+  const destination = lat + "," + lon;
+  if (await openNativeNavigation(destination)) return true;
 
-    const finish = (callback, value) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      callback(value);
-    };
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("destination", destination);
+  url.searchParams.set("travelmode", "driving");
+  if (origin && Number.isFinite(Number(origin.latitude)) && Number.isFinite(Number(origin.longitude))) {
+    url.searchParams.set("origin", Number(origin.latitude) + "," + Number(origin.longitude));
+  }
+  window.location.assign(url.toString());
+  return true;
+}
 
-    try {
-      watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          const accuracy = getPositionAccuracy(position);
-          if (accuracy === null) return;
+export async function openNavigationToAddress(address) {
+  const destination = String(address || "").trim();
+  if (!destination) throw new Error("L'adresse du destinataire est manquante.");
+  if (await openNativeNavigation(destination)) return true;
 
-          if (!bestPosition || accuracy < getPositionAccuracy(bestPosition)) {
-            bestPosition = position;
-          }
-
-          if (accuracy <= maxAccuracyMeters) {
-            finish(resolve, position);
-          }
-        },
-        (error) => {
-          if (error?.code === 1) {
-            finish(reject, new Error(
-              "Autorisez la localisation précise dans les réglages de l'appareil et du navigateur.",
-            ));
-          }
-          // Temporary POSITION_UNAVAILABLE/TIMEOUT errors do not discard a
-          // better fix that may still arrive before the overall timeout.
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs },
-      );
-
-      timeoutId = setTimeout(() => {
-        const accuracy = getPositionAccuracy(bestPosition);
-        if (bestPosition && accuracy !== null) {
-          finish(reject, new Error(
-            "Le navigateur n'a fourni qu'une position approximative (" +
-            formatPositionAccuracy(accuracy) +
-            "). Activez la localisation précise ou utilisez un appareil avec GPS, puis réessayez.",
-          ));
-          return;
-        }
-        finish(reject, new Error(
-          "Aucune position GPS fiable n'a été reçue. Activez la localisation de l'appareil et réessayez.",
-        ));
-      }, timeoutMs);
-    } catch {
-      finish(reject, new Error(
-        "Impossible de démarrer la géolocalisation. Vérifiez les autorisations du navigateur.",
-      ));
-    }
-  });
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("destination", destination);
+  url.searchParams.set("travelmode", "driving");
+  window.location.assign(url.toString());
+  return true;
 }

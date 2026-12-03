@@ -70,3 +70,14 @@ Le script `build` exécute les tests automatisés avant la compilation Vite. La 
 - Les preuves de livraison et de remboursement sont conservées dans le stockage privé.
 - Un paiement reçu ne peut pas être annulé comme une simple commande non réglée ; un remboursement doit être traité et documenté.
 - Aucun webhook ou résultat de retour navigateur ne peut, à lui seul, confirmer un paiement mobile.
+
+
+## Applications installables
+
+- **Site web :** https://lama-market.vercel.app
+- **Android :** APK Capacitor pour Android 7 (API 24) et versions ultérieures. Le suivi de position de l'APK utilise le fournisseur natif `LocationManager.GPS_PROVIDER` uniquement, sans repli Wi-Fi, réseau mobile, IP ou fournisseur fusionné. Si le GPS satellite est indisponible, l'application le signale.
+- **Windows :** installateur NSIS `.exe` 64 bits fondé sur WebView2. La localisation utilise le fournisseur de Windows et n'est pas garantie satellite.
+
+Les deux applications chargent le service sécurisé hébergé sur Vercel. Une connexion Internet reste nécessaire pour se connecter, consulter les produits à jour, envoyer des commandes, synchroniser les stocks et suivre les livraisons. L'installation ne crée pas de copie locale autonome de la base Neon. Le suivi GPS du livreur doit rester ouvert dans l'application au premier plan ; un service GPS permanent en arrière-plan n'est pas inclus dans cette première version.
+
+Les builds sont publiés dans les artefacts GitHub Actions. L'APK initial est signé avec la clé Android de débogage du build ; une clé de signature de production permanente sera nécessaire avant une diffusion publique avec mises à jour installables par-dessus. L'installateur Windows ne sera pas signé par un certificat éditeur tant qu'un certificat de signature n'aura pas été fourni.

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
 import appCss from "../styles/app.css?url";
+import { StoreNavigationProvider } from "../lib/store-navigation";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -39,7 +40,9 @@ function RootDocument() {
         <HeadContent />
       </head>
       <body>
-        <Outlet />
+        <StoreNavigationProvider>
+          <Outlet />
+        </StoreNavigationProvider>
         <div className="global-floating-actions">
           <GlobalThemeToggle />
         </div>
