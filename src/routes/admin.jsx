@@ -3,6 +3,7 @@ import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { mapWithConcurrency, retryTransientRequest } from "../lib/resilient-load";
 import { getPositionForPreview,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
@@ -60,6 +61,7 @@ function AdminPage(){
  const [reconcileResult,setReconcileResult]=useState(null);
  const [newStaff,setNewStaff]=useState(emptyStaff);
  const [message,setMessage]=useState("Chargement du tableau de bord…"),[busy,setBusy]=useState(false),[coverUrl,setCoverUrl]=useState("");
+ const [loadWarning,setLoadWarning]=useState(false);
  const [product,setProduct]=useState(emptyProduct),[zone,setZone]=useState(emptyZone),[courier,setCourier]=useState(emptyCourier);
  const [category,setCategory]=useState(emptyCategory),[editingCategory,setEditingCategory]=useState("");
  const [coupon,setCoupon]=useState(emptyCoupon),[editingCoupon,setEditingCoupon]=useState("");
@@ -95,18 +97,10 @@ function AdminPage(){
      ["payments","paiements",()=>adminListPayments({data:{token}})],
      ["notifications","notifications",()=>adminListNotifications({data:{token}})],
     ];
-    const results=await Promise.all(requests.map(async([key,label,run])=>{
-     try{return {key,label,value:await run(),error:null};}
-     catch(firstError){
-      const status=Number(firstError?.status);
-      if(status===401||status===403||(status>=400&&status<500)){
-       return {key,label,error:firstError};
-      }
-      await new Promise(resolve=>setTimeout(resolve,500));
-      try{return {key,label,value:await run(),error:null};}
-      catch(error){return {key,label,error};}
-     }
-    }));
+    const results=await mapWithConcurrency(requests,async([key,label,run])=>{
+     try{return {key,label,value:await retryTransientRequest(run),error:null};}
+     catch(error){return {key,label,error};}
+    },3);
     const byKey=Object.fromEntries(results.map(result=>[result.key,result]));
     const failures=results.filter(result=>result.error);
     const sessionFailure=failures.find(result=>result.error?.status===401);
@@ -115,7 +109,18 @@ function AdminPage(){
      return;
     }
     const isReady=key=>byKey[key]&&!byKey[key].error;
-    if(isReady("dashboard"))setData(byKey.dashboard.value);
+    const dashboardSectionErrors=isReady("dashboard")?(byKey.dashboard.value.sectionErrors||[]):[];
+    if(isReady("dashboard")){
+     setData({...byKey.dashboard.value,clientSectionErrors:failures.map(result=>result.key)});
+    }else if(!data&&results.some(result=>!result.error&&result.key!=="appearance")){
+     // Another protected ADM endpoint has verified the role. Keep the workspace
+     // navigable even if the summary request alone failed.
+     setData({
+      stats:null,orders:[],lowStock:[],couriers:[],products:[],
+      sectionErrors:["stats","orders","lowStock","couriers","products"],
+      clientSectionErrors:failures.map(result=>result.key),
+     });
+    }
     if(isReady("deliveries"))setDeliveries(byKey.deliveries.value);
     if(isReady("reports"))setReports(byKey.reports.value);
     if(isReady("appearance")){
@@ -132,17 +137,24 @@ function AdminPage(){
     if(isReady("payments"))setPayments(byKey.payments.value);
     if(isReady("notifications"))setAdminNotifications(byKey.notifications.value);
 
-    if(failures.length){
+    const dashboardLabels={stats:"indicateurs",orders:"commandes récentes",lowStock:"stocks",couriers:"livreurs",products:"catalogue"};
+    const problems=[
+     ...failures.map(result=>result.label),
+     ...dashboardSectionErrors.map(key=>dashboardLabels[key]||key),
+    ];
+    if(problems.length){
      const denied=failures.filter(result=>result.error?.status===403);
      if(denied.length){
-      setMessage("L'accès ADM a été refusé pour : "+denied.map(result=>result.label).join(", ")+". La session reste active ; vérifiez le compte administrateur utilisé.");
-     }else if(!isReady("dashboard")&&!data){
-      setMessage("Le tableau de bord n'a pas pu charger ses données principales après une nouvelle tentative. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
+      setMessage("L'accès à certaines données ADM a été refusé. Vérifiez les autorisations du compte utilisé ; les données déjà chargées restent affichées.");
+     }else if(!isReady("dashboard")&&!data&&!results.some(result=>!result.error&&result.key!=="appearance")){
+      setMessage("La connexion aux données de gestion est momentanément indisponible. Aucune commande ni modification n'a été supprimée. Réessayez sans vous déconnecter.");
      }else{
-      setMessage("Certaines données n'ont pas pu être actualisées : "+failures.map(result=>result.label).join(", ")+". Les autres sections restent disponibles.");
+      setMessage("Certaines données sont momentanément indisponibles ("+[...new Set(problems)].join(", ")+"). Les sections opérationnelles déjà chargées restent accessibles.");
      }
+     setLoadWarning(true);
     }else{
      setMessage("");
+     setLoadWarning(false);
     }
    }catch(error){
     const reason=String(error?.message||"");
@@ -151,8 +163,9 @@ function AdminPage(){
      return;
     }
     setMessage(data
-     ?"La dernière actualisation a échoué. Les données déjà affichées restent disponibles."
-     :"Le tableau de bord n'a pas pu charger ses données. Réessayez sans vous déconnecter.");
+     ?"La dernière actualisation n'a pas abouti. Les données déjà affichées restent disponibles ; réessayez."
+     :"La connexion aux données de gestion est momentanément indisponible. Aucune commande ni modification n'a été supprimée. Réessayez sans vous déconnecter.");
+    setLoadWarning(true);
    }
   })();
   loadRequestRef.current=request;
@@ -443,17 +456,17 @@ function AdminPage(){
   <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
    <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
-   {message&&<div className="form-message admin-notice" role="status">{message}</div>}
+   {message&&<div className="form-message admin-notice" role="status"><span>{message}</span>{loadWarning&&<button type="button" className="text-button" onClick={()=>void load()} disabled={busy}>Réessayer</button>}</div>}
    {data&&<nav className="admin-tabs" aria-label="Navigation du tableau de bord">
     {ADMIN_TABS.map(tab=><button key={tab.id} type="button" className={activeTab===tab.id?"admin-tab-button active":"admin-tab-button"} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}>{tab.label}</button>)}
    </nav>}
    {data&&<>
-    {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
+    {((!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&!data.products.length) || (!data.clientSectionErrors?.includes("zones")&&!deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false)))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <span className="section-kicker">MISE EN SERVICE</span>
      <h2>Préparer l’ouverture de la boutique</h2>
      <p className="muted-note">Lama Market fonctionne comme un seul magasin. Les commandes ne deviennent disponibles qu’avec un catalogue réel et une tarification de livraison vérifiée.</p>
      <ol className="store-setup-list">
-      {!data.products.length&&<li><strong>Ajouter les premiers produits.</strong> Saisissez les articles réellement vendus, leur prix en HTG, leur stock réel et leurs photos.</li>}
+      {!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&!data.products.length&&<li><strong>Ajouter les premiers produits.</strong> Saisissez les articles réellement vendus, leur prix en HTG, leur stock réel et leurs photos.</li>}
       {!deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false)&&<li><strong>Configurer la livraison.</strong> Ajoutez les villes et quartiers desservis avec les frais réellement pratiqués et les délais annoncés.</li>}
       <li><strong>Paiement.</strong> Le paiement à la livraison est disponible. MonCash et NatCash restent désactivés jusqu’à la configuration des accès marchands et de leurs API officielles.</li>
      </ol>
@@ -484,9 +497,9 @@ function AdminPage(){
       <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
      </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
-     <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
-     <Stat label="Recettes encaissées" value={money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.lowStock.length}/>
-     <Stat label="Clients" value={customers.length}/><Stat label="Livreurs actifs" value={data.couriers.filter(c=>c.is_active).length}/>
+     <Stat label="Commandes" value={data.stats?.total_orders??"—"}/><Stat label="Commandes actives" value={data.stats?.active_orders??"—"}/>
+     <Stat label="Recettes encaissées" value={data.stats?.revenue==null?"—":money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.sectionErrors?.includes("lowStock")?"—":data.lowStock.length}/>
+     <Stat label="Clients" value={customers.length}/><Stat label="Livreurs actifs" value={data.sectionErrors?.includes("couriers")?"—":data.couriers.filter(c=>c.is_active).length}/>
     </div>
 
     <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
@@ -584,7 +597,8 @@ function AdminPage(){
        <label>Ajouter une image<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||(p.images?.length||0)>=8} onChange={e=>uploadGalleryImage(e,p.id)}/></label>
       </div>
      </article>)}
-     {!data.products.length&&<p className="muted-note">Aucun produit enregistré.</p>}
+     {!data.products.length&&!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&<p className="muted-note">Aucun produit enregistré.</p>}
+     {data.sectionErrors?.includes("products")&&<p className="muted-note">Le catalogue est temporairement indisponible. Les autres fonctions ADM restent accessibles ; actualisez pour réessayer.</p>}
     </section>
 
     {historyProduct&&<section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}><div className="staff-section-heading"><h2>Historique des mouvements de stock</h2><button className="text-button" onClick={()=>{setHistoryProduct("");setHistory([]);}}>Fermer</button></div>{history.map(item=><div className="table-line" key={item.id}><span>{new Date(item.created_at).toLocaleString("fr-FR")} · {item.movement_type}<small>{item.note||""} · {item.actor_name||"Système"}</small></span><strong>{Number(item.quantity_delta)>0?"+":""}{item.quantity_delta}</strong></div>)}{!history.length&&<p className="muted-note">Aucun mouvement enregistré.</p>}</section>}
@@ -638,7 +652,8 @@ function AdminPage(){
      <h2>Alertes et mouvements d'inventaire</h2>
      <button className="text-button" disabled={busy} onClick={releaseExpired}>Libérer les réservations expirées</button>
      {data.lowStock.map(p=><div className="table-line" key={p.id}><span>{p.name}</span><strong>{p.stock} / seuil {p.low_stock_threshold}</strong><button className="text-button" onClick={()=>{const value=window.prompt("Variation de stock (8 pour ajouter, -2 pour retirer)");if(value!==null&&value.trim())act(adminAdjustStock,{productId:p.id,delta:Number(value),note:"Ajustement depuis le tableau de bord"});}}>Ajuster le stock</button></div>)}
-     {!data.lowStock.length&&<p className="muted-note">Aucune alerte de stock.</p>}
+     {!data.lowStock.length&&!data.sectionErrors?.includes("lowStock")&&<p className="muted-note">Aucune alerte de stock.</p>}
+     {data.sectionErrors?.includes("lowStock")&&<p className="muted-note">La liste des alertes de stock n’a pas pu être chargée. Réessayez l’actualisation.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="payments" hidden={activeTab!=="payments"}>
