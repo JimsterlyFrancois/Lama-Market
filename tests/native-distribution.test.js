@@ -8,7 +8,7 @@ test("Android uses satellite GPS_PROVIDER without network or fused fallback",asy
  const config=JSON.parse(await read("../capacitor.config.json"));
  assert.match(plugin,/LocationManager\.GPS_PROVIDER/);assert.match(plugin,/ACCESS_FINE_LOCATION/);
  assert.match(plugin,/requestLocationUpdates\(/);assert.doesNotMatch(plugin,/NETWORK_PROVIDER|FUSED_PROVIDER/);
- assert.match(plugin,/openNavigation/);assert.match(plugin,/google\\.navigation/);
+ assert.match(plugin,/openNavigation/);assert.match(plugin,/google\.navigation/);
  assert.match(plugin,/location\.isMock\(\)|location\.isFromMockProvider\(\)/);
  assert.match(manifest,/android\.hardware\.location\.gps/);assert.equal(manifest.includes('android:required="true"'),false);
  assert.equal(config.server.url,"https://lama-market.vercel.app");
