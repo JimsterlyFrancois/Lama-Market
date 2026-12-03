@@ -9,7 +9,7 @@ import {
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getPreciseCurrentPosition,formatPositionAccuracy,openNavigationToCoordinates } from "../lib/geolocation";
+import { useStoreNavigation } from "../lib/store-navigation";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -48,8 +48,8 @@ function HomePage() {
   const [category, setCategory] = useState("tous");
   const [sort, setSort] = useState("featured");
   const [storeLocation, setStoreLocation] = useState(null);
-  const [directionsBusy, setDirectionsBusy] = useState(false);
   const [directionsMessage, setDirectionsMessage] = useState("");
+  const { openMapPreview, isPreparing } = useStoreNavigation();
 
   async function loadProducts() {
     setLoading(true);
@@ -87,25 +87,15 @@ function HomePage() {
       return;
     }
 
-    setDirectionsBusy(true);
-    setDirectionsMessage("Recherche d'une position GPS précise…");
+    setDirectionsMessage("");
     try {
-      const position = await getPreciseCurrentPosition();
-      const latitude = Number(position.coords.latitude);
-      const longitude = Number(position.coords.longitude);
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-        throw new Error("La position GPS reçue n'est pas valide.");
-      }
-      setDirectionsMessage("Position GPS confirmée (" + formatPositionAccuracy(position.coords.accuracy) + "). Ouverture de la navigation…");
-      await openNavigationToCoordinates(
-        destinationLatitude,
-        destinationLongitude,
-        "Lama Market",
-        { latitude, longitude },
-      );
+      await openMapPreview({
+        latitude: destinationLatitude,
+        longitude: destinationLongitude,
+        label: "Lama Market",
+      });
     } catch (error) {
-      setDirectionsBusy(false);
-      setDirectionsMessage(error.message || "Position GPS indisponible. Vérifiez les réglages de localisation.");
+      setDirectionsMessage(error?.message || "Impossible d'ouvrir la carte dans Lama Market.");
     }
   }
 
@@ -182,13 +172,13 @@ function HomePage() {
           <p>Parcourez le catalogue Lama Market et retrouvez vos produits du quotidien dans un espace simple, pratique et accessible.</p>
           <a className="primary-button" href="#catalogue">Découvrir le catalogue <ChevronRight size={18} /></a>
           <div className="store-directions-action">
-            <button type="button" className="store-directions-button" onClick={locateLamaMarket} disabled={directionsBusy||!storeLocation}>
+            <button type="button" className="store-directions-button" onClick={locateLamaMarket} disabled={isPreparing||!storeLocation}>
               <Navigation size={17} aria-hidden="true" />
-              {directionsBusy ? "Recherche de votre position…" : "Itinéraire GPS vers Lama Market"}
+              {isPreparing ? "Localisation en cours…" : "Trouver Lama"}
             </button>
-            <small>{storeLocation ? "Autorisez le GPS pour afficher l'itinéraire depuis votre position." : "La position de la boutique sera publiée par l'administration."}</small>
+            <small>{storeLocation ? "La carte s'ouvre dans Lama Market. Cliquez sur « Commencer » pour calculer le trajet." : "La position de la boutique sera publiée par l'administration."}</small>
             {directionsMessage&&<p className="store-directions-message" role="status" aria-live="polite">{directionsMessage}</p>}
-            <small className="store-directions-privacy">Votre position sert uniquement à préparer l'itinéraire ; elle n'est pas envoyée à Lama Market.</small>
+            <small className="store-directions-privacy">Le calcul routier utilise un service cartographique externe ; votre position n'est pas enregistrée dans votre compte.</small>
           </div>
           <div className="hero-trust"><span><ShieldCheck size={16} /> Sélection de produits</span><span><Clock3 size={16} /> Catalogue actualisé</span></div>
         </div>
