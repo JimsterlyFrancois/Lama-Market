@@ -499,7 +499,7 @@ function AdminPage(){
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats?.total_orders??"—"}/><Stat label="Commandes actives" value={data.stats?.active_orders??"—"}/>
      <Stat label="Recettes encaissées" value={data.stats?.revenue==null?"—":money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.sectionErrors?.includes("lowStock")?"—":data.lowStock.length}/>
-     <Stat label="Clients" value={customers.length}/><Stat label="Livreurs actifs" value={data.sectionErrors?.includes("couriers")?"—":data.couriers.filter(c=>c.is_active).length}/>
+     <Stat label="Clients" value={data.clientSectionErrors?.includes("customers")?"—":customers.length}/><Stat label="Livreurs actifs" value={data.sectionErrors?.includes("couriers")?"—":data.couriers.filter(c=>c.is_active).length}/>
     </div>
 
     <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
@@ -657,22 +657,26 @@ function AdminPage(){
     </section>
 
     <section className="commerce-panel" data-admin-panel="payments" hidden={activeTab!=="payments"}>
-     <div className="staff-section-heading"><div><span className="section-kicker">ENCAISSEMENTS</span><h2>Historique des paiements et remboursements</h2></div><span className="staff-count">{payments.length}</span></div>
+     <div className="staff-section-heading"><div><span className="section-kicker">ENCAISSEMENTS</span><h2>Historique des paiements et remboursements</h2></div><span className="staff-count">{data.clientSectionErrors?.includes("payments")?"—":payments.length}</span></div>
      <p className="muted-note">Le remboursement est enregistré après son exécution effective hors boutique. La référence de transaction et le justificatif sont obligatoires pour le clôturer.</p>
      <button type="button" className="text-button" disabled={busy} onClick={reconcilePayments}>Vérifier les paiements mobiles en attente</button>
      {reconcileResult&&<div className="form-message" role="status">{reconcileResult.results?.map((r,i)=><div key={i}>{r.orderNumber} · {r.status}{r.message?" · "+r.message:""}</div>)}</div>}
      {payments.map(payment=><PaymentAdminRow key={payment.id} payment={payment} busy={busy} onRequest={requestRefund} onUpdate={updateRefund} onUpload={uploadRefundProof} onViewProof={viewRefundProof}/>)}
-     {!payments.length&&<p className="muted-note">Aucun paiement enregistré.</p>}
+     {data.clientSectionErrors?.includes("payments")&&<p className="muted-note">L’historique des paiements est temporairement indisponible. Réessayez avant de conclure qu’aucun paiement n’existe.</p>}
+     {!data.clientSectionErrors?.includes("payments")&&!payments.length&&<p className="muted-note">Aucun paiement enregistré.</p>}
     </section>
     <section className="commerce-panel" data-admin-panel="notifications" hidden={activeTab!=="notifications"}>
      <div className="staff-section-heading"><div><span className="section-kicker">CENTRE DE NOTIFICATIONS</span><h2>Alertes administratives</h2></div><span className="staff-count">{adminNotifications.length}</span></div>
      {adminNotifications.map(item=><div className="notification-row" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString("fr-FR")} · E-mail : {item.email_status||"non envoyé"}{item.email_error?" · "+item.email_error:""}</small></div>)}
-     {!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
+     {data.clientSectionErrors?.includes("notifications")&&<p className="muted-note">Les alertes n’ont pas pu être chargées. Réessayez l’actualisation.</p>}
+     {!data.clientSectionErrors?.includes("notifications")&&!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
     </section>
     <section className="commerce-panel" data-admin-panel="orders" hidden={activeTab!=="orders"}><h2>Commandes récentes</h2>
      {data.orders.map(o=><div className="admin-order-line" key={o.id}><div><strong>{o.order_number}</strong><small>{o.status} · {o.payment_status} · {o.delivery_status}</small></div><strong>{money.format(Number(o.total))}</strong>
       <select value={o.status} disabled={busy||["completed","cancelled"].includes(o.status)} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
      </div>)}
+     {data.sectionErrors?.includes("orders")&&<p className="muted-note">Les commandes ne peuvent pas être chargées pour le moment. N’interprétez pas cette liste comme vide ; réessayez.</p>}
+     {!data.sectionErrors?.includes("orders")&&!data.orders.length&&<p className="muted-note">Aucune commande enregistrée pour le moment.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Affecter les livraisons</h2>
@@ -680,11 +684,13 @@ function AdminPage(){
       <div><strong>{d.order_number} · {d.address_snapshot?.recipientName}</strong><small>{d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}</small><small>{d.address_snapshot?.area} · {d.address_snapshot?.city} · {d.failure_reason||""}</small></div>
       <select defaultValue="" onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
      </div>)}
-     {!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
+     {data.clientSectionErrors?.includes("deliveries")&&<p className="muted-note">La liste des livraisons n’a pas pu être chargée. Aucune mission n’a été modifiée ; réessayez avant de conclure qu’il n’y a rien à affecter.</p>}
+     {!data.clientSectionErrors?.includes("deliveries")&&!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Suivi des livraisons</h2>
      {deliveries.map(d=><div className="table-line" key={d.id}><span><strong>{d.order_number}</strong><small>{d.address_snapshot?.recipientName} · {d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}, {d.address_snapshot?.city} · {d.status}</small></span><span>{d.courier_name||"Non attribuée"}</span>{d.proof_url&&<span>Preuve ajoutée</span>}</div>)}
+     {data.clientSectionErrors?.includes("deliveries")&&<p className="muted-note">Le suivi des livraisons est temporairement indisponible. Réessayez ; les missions existantes n’ont pas été supprimées.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="field" hidden={activeTab!=="field"}>
