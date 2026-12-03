@@ -4,12 +4,12 @@ import AccountMenu from "../components/site/AccountMenu";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3, Wifi, WifiOff,
-  ChevronRight, SlidersHorizontal, PackageSearch, ImageOff, MapPin,
+  ChevronRight, SlidersHorizontal, PackageSearch, ImageOff, MapPin, Navigation, RefreshCw,
 } from "lucide-react";
 import { getCatalog, addCartItem, getStorefrontSettings } from "../lib/commerce";
 import { authClient, getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
-import { getPreciseCurrentPosition,formatPositionAccuracy } from "../lib/geolocation";
+import { getPreciseCurrentPosition,formatPositionAccuracy,openNavigationToCoordinates } from "../lib/geolocation";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -96,15 +96,13 @@ function HomePage() {
       if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
         throw new Error("La position GPS reçue n'est pas valide.");
       }
-      setDirectionsMessage("Position confirmée (" + formatPositionAccuracy(position.coords.accuracy) + "). Ouverture de l'itinéraire…");
-      const route = [
-        latitude + "," + longitude,
-        destinationLatitude + "," + destinationLongitude,
-      ].join(";");
-      const url = new URL("https://www.openstreetmap.org/directions");
-      url.searchParams.set("engine", "fossgis_osrm_car");
-      url.searchParams.set("route", route);
-      window.location.assign(url.toString());
+      setDirectionsMessage("Position GPS confirmée (" + formatPositionAccuracy(position.coords.accuracy) + "). Ouverture de la navigation…");
+      await openNavigationToCoordinates(
+        destinationLatitude,
+        destinationLongitude,
+        "Lama Market",
+        { latitude, longitude },
+      );
     } catch (error) {
       setDirectionsBusy(false);
       setDirectionsMessage(error.message || "Position GPS indisponible. Vérifiez les réglages de localisation.");
@@ -155,7 +153,7 @@ function HomePage() {
   }, [products, query, category, sort]);
 
   return (
-    <main className="site-shell">
+    <main className="site-shell app-storefront-compact">
       <div className="announcement">
         <span><Truck size={15} /> Votre marché de proximité, en ligne</span>
         <span className="announcement-note">Lama Market · Cap-Haïtien</span>
@@ -185,8 +183,8 @@ function HomePage() {
           <a className="primary-button" href="#catalogue">Découvrir le catalogue <ChevronRight size={18} /></a>
           <div className="store-directions-action">
             <button type="button" className="store-directions-button" onClick={locateLamaMarket} disabled={directionsBusy||!storeLocation}>
-              <MapPin size={17} aria-hidden="true" />
-              {directionsBusy ? "Recherche de votre position…" : "Localiser Lama Market"}
+              <Navigation size={17} aria-hidden="true" />
+              {directionsBusy ? "Recherche de votre position…" : "Itinéraire GPS vers Lama Market"}
             </button>
             <small>{storeLocation ? "Autorisez le GPS pour afficher l'itinéraire depuis votre position." : "La position de la boutique sera publiée par l'administration."}</small>
             {directionsMessage&&<p className="store-directions-message" role="status" aria-live="polite">{directionsMessage}</p>}
@@ -249,6 +247,16 @@ function HomePage() {
               <option value="name">Nom du produit</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="catalog-refresh-button"
+            onClick={() => void loadProducts()}
+            disabled={loading}
+            aria-label="Actualiser le catalogue"
+          >
+            <RefreshCw size={16} aria-hidden="true" className={loading ? "is-spinning" : ""} />
+            <span>Actualiser</span>
+          </button>
         </div>
 
         <div className="category-list" id="categories" aria-label="Filtrer par catégorie">
