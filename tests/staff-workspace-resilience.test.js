@@ -13,7 +13,7 @@ test("ADM sales dashboard reads do not mutate stock reservations", async () => {
 
   assert.doesNotMatch(dashboard, /releaseExpiredStockReservations/);
   assert.match(dashboard, /sectionErrors/);
-  assert.match(dashboard, /Promise\.all/);
+  assert.match(dashboard, /mapWithConcurrency\(requests/);
   assert.match(commerce, /export const adminReleaseExpiredReservations/);
 });
 
@@ -38,7 +38,7 @@ test("staff workspace keeps independent orders, stock and payment sections avail
   assert.ok(start >= 0 && end > start);
   const workspace = commerce.slice(start, end);
 
-  assert.match(workspace, /const results = await Promise\.all/);
+  assert.match(workspace, /const results = await mapWithConcurrency\(requests/);
   assert.match(workspace, /sectionErrors/);
   assert.match(workspace, /orders: sections\.orders\.value/);
   assert.match(workspace, /products: sections\.products\.value/);
@@ -54,11 +54,11 @@ test("sales reports isolate failures and never show missing sales metrics as zer
   assert.ok(start >= 0 && end > start);
   const reports = commerce.slice(start, end);
 
-  assert.match(reports, /mapWithConcurrency\\(requests/);
+  assert.match(reports, /mapWithConcurrency\(requests/);
   assert.match(reports, /sectionErrors/);
-  assert.match(reports, /summary:sections\\.summary\\.value/);
-  assert.match(admin, /reports\\.sectionErrors\\?\\.includes\\("summary"\\)\\?"—"/);
-  assert.match(admin, /disabled=\\{!reports\\|\\|reports\\.sectionErrors\\?\\.includes\\("daily"\\)\\}/);
+  assert.match(reports, /summary:sections\.summary\.value/);
+  assert.match(admin, /reports\.sectionErrors\?\.includes\("summary"\)\?"—"/);
+  assert.match(admin, /disabled=\{!reports\|\|reports\.sectionErrors\?\.includes\("daily"\)\}/);
 });
 
 test("admin, sales staff and couriers can retry without losing already loaded data", async () => {
