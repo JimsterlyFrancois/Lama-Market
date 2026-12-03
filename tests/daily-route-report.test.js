@@ -49,21 +49,24 @@ test("store location is admin-selected and customer GPS is requested only after 
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
   const home = await read("../src/routes/index.jsx");
+  const navigation = await read("../src/lib/store-navigation.jsx");
   const geolocation = await read("../src/lib/geolocation.js");
   assert.match(commerce, /adminSaveStoreLocation/);
   assert.match(commerce, /requireRole\(data\.token,\["admin"\]\)/);
   assert.match(commerce, /store_location/);
   assert.match(admin, /Position officielle de Lama Market/);
   assert.match(admin, /getPositionForPreview/);
-  assert.match(home, /getPreciseCurrentPosition/);
+  assert.match(home, /useStoreNavigation/);
+  assert.match(home, /openMapPreview/);
+  assert.match(home, /Trouver Lama/);
+  assert.doesNotMatch(home, /getPreciseCurrentPosition|openNavigationToCoordinates/);
+  assert.match(navigation, /getPreciseCurrentPosition/);
+  assert.match(navigation, /fetchDrivingRoute/);
+  assert.match(navigation, /watchCurrentPosition/);
   assert.match(geolocation, /enableHighAccuracy: true, maximumAge: 0/);
   assert.match(geolocation, /accuracy <= maxAccuracyMeters/);
   assert.doesNotMatch(admin, /navigator\.geolocation\.getCurrentPosition/);
-  assert.doesNotMatch(home, /navigator\.geolocation\.getCurrentPosition/);
-  assert.match(home, /Itinéraire GPS vers Lama Market/);
-  assert.match(home, /openNavigationToCoordinates/);
-  assert.match(home, /Itinéraire GPS vers Lama Market/);
-  assert.doesNotMatch(home, /navigator\.geolocation\.watchPosition/);
+  assert.doesNotMatch(home, /navigator\.geolocation\.getCurrentPosition|navigator\.geolocation\.watchPosition/);
 });
 
 test("customers never receive private GPS traces or administrative report controls", async () => {
