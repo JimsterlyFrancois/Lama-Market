@@ -45,6 +45,22 @@ test("staff workspace keeps independent orders, stock and payment sections avail
   assert.match(workspace, /payments: sections\.payments\.value/);
 });
 
+
+test("sales reports isolate failures and never show missing sales metrics as zero", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const admin = await read("../src/routes/admin.jsx");
+  const start = commerce.indexOf("export const getAdminReports");
+  const end = commerce.indexOf("export const adminCreateCourier", start);
+  assert.ok(start >= 0 && end > start);
+  const reports = commerce.slice(start, end);
+
+  assert.match(reports, /mapWithConcurrency\\(requests/);
+  assert.match(reports, /sectionErrors/);
+  assert.match(reports, /summary:sections\\.summary\\.value/);
+  assert.match(admin, /reports\\.sectionErrors\\?\\.includes\\("summary"\\)\\?"—"/);
+  assert.match(admin, /disabled=\\{!reports\\|\\|reports\\.sectionErrors\\?\\.includes\\("daily"\\)\\}/);
+});
+
 test("admin, sales staff and couriers can retry without losing already loaded data", async () => {
   const admin = await read("../src/routes/admin.jsx");
   const staff = await read("../src/routes/equipe.jsx");
