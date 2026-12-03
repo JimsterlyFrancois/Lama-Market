@@ -60,8 +60,9 @@ test("store location is admin-selected and customer GPS is requested only after 
   assert.match(geolocation, /accuracy <= maxAccuracyMeters/);
   assert.doesNotMatch(admin, /navigator\.geolocation\.getCurrentPosition/);
   assert.doesNotMatch(home, /navigator\.geolocation\.getCurrentPosition/);
-  assert.match(home, /Localiser Lama Market/);
-  assert.match(home, /fossgis_osrm_car/);
+  assert.match(home, /Itinéraire GPS vers Lama Market/);
+  assert.match(home, /openNavigationToCoordinates/);
+  assert.match(home, /Itinéraire GPS vers Lama Market/);
   assert.doesNotMatch(home, /navigator\.geolocation\.watchPosition/);
 });
 

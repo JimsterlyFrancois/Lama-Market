@@ -29,6 +29,9 @@ test("live courier GPS is admin-only and limited to deliveries in transit", asyn
   assert.match(geolocation, /Autorisez la localisation précise/);
   assert.doesNotMatch(courier, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(courier, /watchCurrentPosition/);
+  assert.match(courier, /Suivi GPS satellite actif/);
+  assert.match(courier, /openNavigationToAddress/);
+  assert.match(courier, /Itinéraire GPS/);
   assert.match(courier, /GPS est obligatoire pour démarrer/);
   assert.match(geolocation, /Autorisez la localisation précise/);
   assert.match(commerce, /data\.status==="in_transit"\?readLiveLocation\(data\.location\):null/);
