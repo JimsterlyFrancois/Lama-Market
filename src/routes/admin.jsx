@@ -3,6 +3,7 @@ import ProductCodeScanner from "../components/staff/ProductCodeScanner";
 import { createFileRoute,Link,useNavigate } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { mapWithConcurrency, retryTransientRequest } from "../lib/resilient-load";
 import { getPositionForPreview,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
 import {
  getAdminDashboard,getAdminDeliveries,getAdminReports,adminCreateProduct,adminCreateDeliveryZone,adminListDeliveryZones,adminUpdateDeliveryZone,adminArchiveDeliveryZone,
@@ -60,6 +61,7 @@ function AdminPage(){
  const [reconcileResult,setReconcileResult]=useState(null);
  const [newStaff,setNewStaff]=useState(emptyStaff);
  const [message,setMessage]=useState("Chargement du tableau de bord…"),[busy,setBusy]=useState(false),[coverUrl,setCoverUrl]=useState("");
+ const [loadWarning,setLoadWarning]=useState(false);
  const [product,setProduct]=useState(emptyProduct),[zone,setZone]=useState(emptyZone),[courier,setCourier]=useState(emptyCourier);
  const [category,setCategory]=useState(emptyCategory),[editingCategory,setEditingCategory]=useState("");
  const [coupon,setCoupon]=useState(emptyCoupon),[editingCoupon,setEditingCoupon]=useState("");
@@ -95,18 +97,10 @@ function AdminPage(){
      ["payments","paiements",()=>adminListPayments({data:{token}})],
      ["notifications","notifications",()=>adminListNotifications({data:{token}})],
     ];
-    const results=await Promise.all(requests.map(async([key,label,run])=>{
-     try{return {key,label,value:await run(),error:null};}
-     catch(firstError){
-      const status=Number(firstError?.status);
-      if(status===401||status===403||(status>=400&&status<500)){
-       return {key,label,error:firstError};
-      }
-      await new Promise(resolve=>setTimeout(resolve,500));
-      try{return {key,label,value:await run(),error:null};}
-      catch(error){return {key,label,error};}
-     }
-    }));
+    const results=await mapWithConcurrency(requests,async([key,label,run])=>{
+     try{return {key,label,value:await retryTransientRequest(run),error:null};}
+     catch(error){return {key,label,error};}
+    },2);
     const byKey=Object.fromEntries(results.map(result=>[result.key,result]));
     const failures=results.filter(result=>result.error);
     const sessionFailure=failures.find(result=>result.error?.status===401);
@@ -115,9 +109,40 @@ function AdminPage(){
      return;
     }
     const isReady=key=>byKey[key]&&!byKey[key].error;
-    if(isReady("dashboard"))setData(byKey.dashboard.value);
+    const dashboardSectionErrors=isReady("dashboard")?(byKey.dashboard.value.sectionErrors||[]):[];
+    if(isReady("dashboard")){
+     const value=byKey.dashboard.value;
+     setData(previous=>({
+      ...value,
+      stats:dashboardSectionErrors.includes("stats")?previous?.stats??null:value.stats,
+      orders:dashboardSectionErrors.includes("orders")?previous?.orders??value.orders:value.orders,
+      lowStock:dashboardSectionErrors.includes("lowStock")?previous?.lowStock??value.lowStock:value.lowStock,
+      couriers:dashboardSectionErrors.includes("couriers")?previous?.couriers??value.couriers:value.couriers,
+      products:dashboardSectionErrors.includes("products")?previous?.products??value.products:value.products,
+      clientSectionErrors:failures.map(result=>result.key),
+     }));
+    }else if(!data&&results.some(result=>!result.error&&result.key!=="appearance")){
+     // Another protected ADM endpoint has verified the role. Keep the workspace
+     // navigable even if the summary request alone failed.
+     setData({
+      stats:null,orders:[],lowStock:[],couriers:[],products:[],
+      sectionErrors:["stats","orders","lowStock","couriers","products"],
+      clientSectionErrors:failures.map(result=>result.key),
+     });
+    }
     if(isReady("deliveries"))setDeliveries(byKey.deliveries.value);
-    if(isReady("reports"))setReports(byKey.reports.value);
+    const reportSectionErrors=isReady("reports")?(byKey.reports.value.sectionErrors||[]):[];
+    if(isReady("reports")){
+     const nextReports=byKey.reports.value;
+     setReports(previous=>({
+      ...nextReports,
+      summary:reportSectionErrors.includes("summary")?previous?.summary??nextReports.summary:nextReports.summary,
+      daily:reportSectionErrors.includes("daily")?previous?.daily??nextReports.daily:nextReports.daily,
+      topProducts:reportSectionErrors.includes("topProducts")?previous?.topProducts??nextReports.topProducts:nextReports.topProducts,
+      paymentMethods:reportSectionErrors.includes("paymentMethods")?previous?.paymentMethods??nextReports.paymentMethods:nextReports.paymentMethods,
+      stock:reportSectionErrors.includes("stock")?previous?.stock??nextReports.stock:nextReports.stock,
+     }));
+    }
     if(isReady("appearance")){
      const appearance=byKey.appearance.value;
      setCoverUrl(appearance.heroCoverUrl||"");
@@ -132,17 +157,26 @@ function AdminPage(){
     if(isReady("payments"))setPayments(byKey.payments.value);
     if(isReady("notifications"))setAdminNotifications(byKey.notifications.value);
 
-    if(failures.length){
+    const dashboardLabels={stats:"indicateurs",orders:"commandes récentes",lowStock:"stocks",couriers:"livreurs",products:"catalogue"};
+    const reportLabels={summary:"résumé des ventes",daily:"historique journalier",topProducts:"produits les plus vendus",paymentMethods:"moyens de paiement",stock:"rapport des stocks"};
+    const problems=[
+     ...failures.map(result=>result.label),
+     ...dashboardSectionErrors.map(key=>dashboardLabels[key]||key),
+     ...reportSectionErrors.map(key=>"rapports : "+(reportLabels[key]||key)),
+    ];
+    if(problems.length){
      const denied=failures.filter(result=>result.error?.status===403);
      if(denied.length){
-      setMessage("L'accès ADM a été refusé pour : "+denied.map(result=>result.label).join(", ")+". La session reste active ; vérifiez le compte administrateur utilisé.");
-     }else if(!isReady("dashboard")&&!data){
-      setMessage("Le tableau de bord n'a pas pu charger ses données principales après une nouvelle tentative. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
+      setMessage("L'accès à certaines données ADM a été refusé. Vérifiez les autorisations du compte utilisé ; les données déjà chargées restent affichées.");
+     }else if(!isReady("dashboard")&&!data&&!results.some(result=>!result.error&&result.key!=="appearance")){
+      setMessage("La connexion aux données de gestion est momentanément indisponible. Aucune commande ni modification n'a été supprimée. Réessayez sans vous déconnecter.");
      }else{
-      setMessage("Certaines données n'ont pas pu être actualisées : "+failures.map(result=>result.label).join(", ")+". Les autres sections restent disponibles.");
+      setMessage("Certaines données sont momentanément indisponibles ("+[...new Set(problems)].join(", ")+"). Les sections opérationnelles déjà chargées restent accessibles.");
      }
+     setLoadWarning(true);
     }else{
      setMessage("");
+     setLoadWarning(false);
     }
    }catch(error){
     const reason=String(error?.message||"");
@@ -151,8 +185,9 @@ function AdminPage(){
      return;
     }
     setMessage(data
-     ?"La dernière actualisation a échoué. Les données déjà affichées restent disponibles."
-     :"Le tableau de bord n'a pas pu charger ses données. Réessayez sans vous déconnecter.");
+     ?"La dernière actualisation n'a pas abouti. Les données déjà affichées restent disponibles ; réessayez."
+     :"La connexion aux données de gestion est momentanément indisponible. Aucune commande ni modification n'a été supprimée. Réessayez sans vous déconnecter.");
+    setLoadWarning(true);
    }
   })();
   loadRequestRef.current=request;
@@ -443,17 +478,17 @@ function AdminPage(){
   <header className="commerce-header admin-workspace-header"><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Administration Lama Market</strong><span className="admin-workspace-label">Espace de gestion</span></header>
   <div className="commerce-container">
    <div className="commerce-title"><span>GESTION DE LA BOUTIQUE</span><h1>Tableau de bord</h1><p>Catalogue, commandes, clients, équipe, livreurs, promotions et stocks.</p></div>
-   {message&&<div className="form-message admin-notice" role="status">{message}</div>}
+   {message&&<div className="form-message admin-notice" role="status"><span>{message}</span>{loadWarning&&<button type="button" className="text-button" onClick={()=>void load()} disabled={busy}>Réessayer</button>}</div>}
    {data&&<nav className="admin-tabs" aria-label="Navigation du tableau de bord">
     {ADMIN_TABS.map(tab=><button key={tab.id} type="button" className={activeTab===tab.id?"admin-tab-button active":"admin-tab-button"} aria-current={activeTab===tab.id?"page":undefined} onClick={()=>setActiveTab(tab.id)}>{tab.label}</button>)}
    </nav>}
    {data&&<>
-    {(!data.products.length || !deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
+    {((!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&!data.products.length) || (!data.clientSectionErrors?.includes("zones")&&!deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false)))&&<section className="commerce-panel" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <span className="section-kicker">MISE EN SERVICE</span>
      <h2>Préparer l’ouverture de la boutique</h2>
      <p className="muted-note">Lama Market fonctionne comme un seul magasin. Les commandes ne deviennent disponibles qu’avec un catalogue réel et une tarification de livraison vérifiée.</p>
      <ol className="store-setup-list">
-      {!data.products.length&&<li><strong>Ajouter les premiers produits.</strong> Saisissez les articles réellement vendus, leur prix en HTG, leur stock réel et leurs photos.</li>}
+      {!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&!data.products.length&&<li><strong>Ajouter les premiers produits.</strong> Saisissez les articles réellement vendus, leur prix en HTG, leur stock réel et leurs photos.</li>}
       {!deliveryZones.some(zone=>zone.is_active && zone.rate_is_active!==false)&&<li><strong>Configurer la livraison.</strong> Ajoutez les villes et quartiers desservis avec les frais réellement pratiqués et les délais annoncés.</li>}
       <li><strong>Paiement.</strong> Le paiement à la livraison est disponible. MonCash et NatCash restent désactivés jusqu’à la configuration des accès marchands et de leurs API officielles.</li>
      </ol>
@@ -484,9 +519,9 @@ function AdminPage(){
       <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
      </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
-     <Stat label="Commandes" value={data.stats.total_orders}/><Stat label="Commandes actives" value={data.stats.active_orders}/>
-     <Stat label="Recettes encaissées" value={money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.lowStock.length}/>
-     <Stat label="Clients" value={customers.length}/><Stat label="Livreurs actifs" value={data.couriers.filter(c=>c.is_active).length}/>
+     <Stat label="Commandes" value={data.stats?.total_orders??"—"}/><Stat label="Commandes actives" value={data.stats?.active_orders??"—"}/>
+     <Stat label="Recettes encaissées" value={data.stats?.revenue==null?"—":money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.sectionErrors?.includes("lowStock")?"—":data.lowStock.length}/>
+     <Stat label="Clients" value={data.clientSectionErrors?.includes("customers")?"—":customers.length}/><Stat label="Livreurs actifs" value={data.sectionErrors?.includes("couriers")?"—":data.couriers.filter(c=>c.is_active).length}/>
     </div>
 
     <section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}>
@@ -584,7 +619,8 @@ function AdminPage(){
        <label>Ajouter une image<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||(p.images?.length||0)>=8} onChange={e=>uploadGalleryImage(e,p.id)}/></label>
       </div>
      </article>)}
-     {!data.products.length&&<p className="muted-note">Aucun produit enregistré.</p>}
+     {!data.products.length&&!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&<p className="muted-note">Aucun produit enregistré.</p>}
+     {data.sectionErrors?.includes("products")&&<p className="muted-note">Le catalogue est temporairement indisponible. Les autres fonctions ADM restent accessibles ; actualisez pour réessayer.</p>}
     </section>
 
     {historyProduct&&<section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}><div className="staff-section-heading"><h2>Historique des mouvements de stock</h2><button className="text-button" onClick={()=>{setHistoryProduct("");setHistory([]);}}>Fermer</button></div>{history.map(item=><div className="table-line" key={item.id}><span>{new Date(item.created_at).toLocaleString("fr-FR")} · {item.movement_type}<small>{item.note||""} · {item.actor_name||"Système"}</small></span><strong>{Number(item.quantity_delta)>0?"+":""}{item.quantity_delta}</strong></div>)}{!history.length&&<p className="muted-note">Aucun mouvement enregistré.</p>}</section>}
@@ -638,38 +674,46 @@ function AdminPage(){
      <h2>Alertes et mouvements d'inventaire</h2>
      <button className="text-button" disabled={busy} onClick={releaseExpired}>Libérer les réservations expirées</button>
      {data.lowStock.map(p=><div className="table-line" key={p.id}><span>{p.name}</span><strong>{p.stock} / seuil {p.low_stock_threshold}</strong><button className="text-button" onClick={()=>{const value=window.prompt("Variation de stock (8 pour ajouter, -2 pour retirer)");if(value!==null&&value.trim())act(adminAdjustStock,{productId:p.id,delta:Number(value),note:"Ajustement depuis le tableau de bord"});}}>Ajuster le stock</button></div>)}
-     {!data.lowStock.length&&<p className="muted-note">Aucune alerte de stock.</p>}
+     {!data.lowStock.length&&!data.sectionErrors?.includes("lowStock")&&<p className="muted-note">Aucune alerte de stock.</p>}
+     {data.sectionErrors?.includes("lowStock")&&<p className="muted-note">La liste des alertes de stock n’a pas pu être chargée. Réessayez l’actualisation.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="payments" hidden={activeTab!=="payments"}>
-     <div className="staff-section-heading"><div><span className="section-kicker">ENCAISSEMENTS</span><h2>Historique des paiements et remboursements</h2></div><span className="staff-count">{payments.length}</span></div>
+     <div className="staff-section-heading"><div><span className="section-kicker">ENCAISSEMENTS</span><h2>Historique des paiements et remboursements</h2></div><span className="staff-count">{data.clientSectionErrors?.includes("payments")?"—":payments.length}</span></div>
      <p className="muted-note">Le remboursement est enregistré après son exécution effective hors boutique. La référence de transaction et le justificatif sont obligatoires pour le clôturer.</p>
      <button type="button" className="text-button" disabled={busy} onClick={reconcilePayments}>Vérifier les paiements mobiles en attente</button>
      {reconcileResult&&<div className="form-message" role="status">{reconcileResult.results?.map((r,i)=><div key={i}>{r.orderNumber} · {r.status}{r.message?" · "+r.message:""}</div>)}</div>}
      {payments.map(payment=><PaymentAdminRow key={payment.id} payment={payment} busy={busy} onRequest={requestRefund} onUpdate={updateRefund} onUpload={uploadRefundProof} onViewProof={viewRefundProof}/>)}
-     {!payments.length&&<p className="muted-note">Aucun paiement enregistré.</p>}
+     {data.clientSectionErrors?.includes("payments")&&<p className="muted-note">L’historique des paiements est temporairement indisponible. Réessayez avant de conclure qu’aucun paiement n’existe.</p>}
+     {!data.clientSectionErrors?.includes("payments")&&!payments.length&&<p className="muted-note">Aucun paiement enregistré.</p>}
     </section>
     <section className="commerce-panel" data-admin-panel="notifications" hidden={activeTab!=="notifications"}>
      <div className="staff-section-heading"><div><span className="section-kicker">CENTRE DE NOTIFICATIONS</span><h2>Alertes administratives</h2></div><span className="staff-count">{adminNotifications.length}</span></div>
      {adminNotifications.map(item=><div className="notification-row" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString("fr-FR")} · E-mail : {item.email_status||"non envoyé"}{item.email_error?" · "+item.email_error:""}</small></div>)}
-     {!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
+     {data.clientSectionErrors?.includes("notifications")&&<p className="muted-note">Les alertes n’ont pas pu être chargées. Réessayez l’actualisation.</p>}
+     {!data.clientSectionErrors?.includes("notifications")&&!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
     </section>
     <section className="commerce-panel" data-admin-panel="orders" hidden={activeTab!=="orders"}><h2>Commandes récentes</h2>
      {data.orders.map(o=><div className="admin-order-line" key={o.id}><div><strong>{o.order_number}</strong><small>{o.status} · {o.payment_status} · {o.delivery_status}</small></div><strong>{money.format(Number(o.total))}</strong>
       <select value={o.status} disabled={busy||["completed","cancelled"].includes(o.status)} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
      </div>)}
+     {data.sectionErrors?.includes("orders")&&<p className="muted-note">Les commandes ne peuvent pas être chargées pour le moment. N’interprétez pas cette liste comme vide ; réessayez.</p>}
+     {!data.sectionErrors?.includes("orders")&&!data.orders.length&&<p className="muted-note">Aucune commande enregistrée pour le moment.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Affecter les livraisons</h2>
      {deliveries.filter(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status)).map(d=><div className="admin-order-line delivery-admin-line" key={d.id}>
       <div><strong>{d.order_number} · {d.address_snapshot?.recipientName}</strong><small>{d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}</small><small>{d.address_snapshot?.area} · {d.address_snapshot?.city} · {d.failure_reason||""}</small></div>
-      <select defaultValue="" onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
+      <select defaultValue="" disabled={data.sectionErrors?.includes("couriers")} onChange={e=>{if(e.target.value)act(adminAssignCourier,{deliveryId:d.id,courierId:e.target.value});}}><option value="" disabled>Choisir un livreur</option>{data.couriers.filter(c=>c.is_active).map(c=><option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}</select>
      </div>)}
-     {!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
+     {data.clientSectionErrors?.includes("deliveries")&&<p className="muted-note">La liste des livraisons n’a pas pu être chargée. Aucune mission n’a été modifiée ; réessayez avant de conclure qu’il n’y a rien à affecter.</p>}
+     {data.sectionErrors?.includes("couriers")&&<p className="muted-note">La liste des livreurs est indisponible. Les affectations sont désactivées jusqu’à son rétablissement.</p>}
+     {!data.clientSectionErrors?.includes("deliveries")&&!deliveries.some(d=>d.order_status!=="cancelled"&&["unassigned","failed"].includes(d.status))&&<p className="muted-note">Aucune livraison à affecter.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="delivery" hidden={activeTab!=="delivery"}><h2>Suivi des livraisons</h2>
      {deliveries.map(d=><div className="table-line" key={d.id}><span><strong>{d.order_number}</strong><small>{d.address_snapshot?.recipientName} · {d.address_snapshot?.phone} · {d.address_snapshot?.addressLine}, {d.address_snapshot?.city} · {d.status}</small></span><span>{d.courier_name||"Non attribuée"}</span>{d.proof_url&&<span>Preuve ajoutée</span>}</div>)}
+     {data.clientSectionErrors?.includes("deliveries")&&<p className="muted-note">Le suivi des livraisons est temporairement indisponible. Réessayez ; les missions existantes n’ont pas été supprimées.</p>}
     </section>
 
     <section className="commerce-panel" data-admin-panel="field" hidden={activeTab!=="field"}>
@@ -728,22 +772,25 @@ function AdminPage(){
     <section className="commerce-panel" data-admin-panel="reports" hidden={activeTab!=="reports"}>
      <div className="staff-section-heading"><div><span className="section-kicker">ANALYSE COMMERCIALE</span><h2>Rapports et suivi commercial · 90 jours</h2></div></div>
      <div className="admin-stat-grid">
-      <Stat label="Commandes réglées" value={reports?.summary?.paid_orders??0}/>
-      <Stat label="Commandes totales" value={reports?.summary?.total_orders??0}/>
-      <Stat label="Montant encaissé" value={money.format(Number(reports?.summary?.net_collected||0))}/>
-      <Stat label="Montant brut reconnu" value={money.format(Number(reports?.summary?.gross_revenue||0))}/>
-      <Stat label="Panier moyen encaissé" value={money.format(Number(reports?.summary?.average_order||0))}/>
-      <Stat label="Paiements en attente" value={reports?.summary?.pending_payments??0}/>
-      <Stat label="Paiements échoués" value={reports?.summary?.failed_payments??0}/>
+      <Stat label="Commandes réglées" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.paid_orders??0}/>
+      <Stat label="Commandes totales" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.total_orders??0}/>
+      <Stat label="Montant encaissé" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.net_collected||0))}/>
+      <Stat label="Montant brut reconnu" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.gross_revenue||0))}/>
+      <Stat label="Panier moyen encaissé" value={!reports||reports.sectionErrors?.includes("summary")?"—":money.format(Number(reports.summary?.average_order||0))}/>
+      <Stat label="Paiements en attente" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.pending_payments??0}/>
+      <Stat label="Paiements échoués" value={!reports||reports.sectionErrors?.includes("summary")?"—":reports.summary?.failed_payments??0}/>
      </div>
+     {data.clientSectionErrors?.includes("reports")&&<p className="muted-note">Le service de rapports n’a pas pu répondre. Les dernières données déjà chargées restent visibles ; ne considérez pas les indicateurs absents comme des zéros.</p>}
      <div className="report-export-actions">
-      <button className="text-button" onClick={()=>exportCsv("lama-market-ventes-90-jours.csv",reports?.daily||[],[{label:"Date",get:r=>r.sales_day},{label:"Commandes",get:r=>r.orders},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter ventes CSV</button>
-      <button className="text-button" onClick={()=>exportCsv("lama-market-produits-vendus.csv",reports?.topProducts||[],[{label:"Produit",get:r=>r.product_name},{label:"Quantité",get:r=>r.quantity},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter produits CSV</button>
-      <button className="text-button" onClick={()=>exportCsv("lama-market-stocks.csv",reports?.stock||[],[{label:"Produit",get:r=>r.name},{label:"SKU",get:r=>r.sku},{label:"Catégorie",get:r=>r.category},{label:"Stock",get:r=>r.stock},{label:"Seuil",get:r=>r.low_stock_threshold},{label:"Actif",get:r=>r.is_active}])}>Exporter stocks CSV</button>
-      <button className="text-button" onClick={()=>exportCsv("lama-market-paiements.csv",payments,[{label:"Commande",get:r=>r.order_number},{label:"Client",get:r=>r.customer_name},{label:"Méthode",get:r=>r.method},{label:"Fournisseur",get:r=>r.provider},{label:"Montant HTG",get:r=>r.amount},{label:"Statut",get:r=>r.status},{label:"Référence",get:r=>r.external_reference},{label:"Date",get:r=>r.created_at}])}>Exporter paiements CSV</button>
+      <button className="text-button" disabled={!reports||reports.sectionErrors?.includes("daily")} onClick={()=>exportCsv("lama-market-ventes-90-jours.csv",reports?.daily||[],[{label:"Date",get:r=>r.sales_day},{label:"Commandes",get:r=>r.orders},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter ventes CSV</button>
+      <button className="text-button" disabled={!reports||data.clientSectionErrors?.includes("reports")||reports.sectionErrors?.includes("topProducts")} onClick={()=>exportCsv("lama-market-produits-vendus.csv",reports?.topProducts||[],[{label:"Produit",get:r=>r.product_name},{label:"Quantité",get:r=>r.quantity},{label:"Ventes HTG",get:r=>r.sales}])}>Exporter produits CSV</button>
+      <button className="text-button" disabled={!reports||data.clientSectionErrors?.includes("reports")||reports.sectionErrors?.includes("stock")} onClick={()=>exportCsv("lama-market-stocks.csv",reports?.stock||[],[{label:"Produit",get:r=>r.name},{label:"SKU",get:r=>r.sku},{label:"Catégorie",get:r=>r.category},{label:"Stock",get:r=>r.stock},{label:"Seuil",get:r=>r.low_stock_threshold},{label:"Actif",get:r=>r.is_active}])}>Exporter stocks CSV</button>
+      <button className="text-button" disabled={data.clientSectionErrors?.includes("payments")||data.clientSectionErrors?.includes("reports")||reports?.sectionErrors?.includes("paymentMethods")} onClick={()=>exportCsv("lama-market-paiements.csv",payments,[{label:"Commande",get:r=>r.order_number},{label:"Client",get:r=>r.customer_name},{label:"Méthode",get:r=>r.method},{label:"Fournisseur",get:r=>r.provider},{label:"Montant HTG",get:r=>r.amount},{label:"Statut",get:r=>r.status},{label:"Référence",get:r=>r.external_reference},{label:"Date",get:r=>r.created_at}])}>Exporter paiements CSV</button>
      </div>
+     {reports?.sectionErrors?.length>0&&<p className="muted-note">Certaines données de rapport sont temporairement indisponibles ({reports.sectionErrors.map(key=>reportLabels[key]||key).join(", ")}). Les autres rapports restent consultables ; réessayez l’actualisation.</p>}
      <h3>Historique des ventes</h3>
-     <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Date</th><th>Commandes encaissées</th><th>Ventes HTG</th></tr></thead><tbody>{reports?.daily.map(d=><tr key={d.sales_day}><td>{new Date(d.sales_day).toLocaleDateString("fr-FR")}</td><td>{d.orders}</td><td>{money.format(Number(d.sales))}</td></tr>)}</tbody></table></div>
+     <div className="report-table-wrap"><table className="report-table"><thead><tr><th>Date</th><th>Commandes encaissées</th><th>Ventes HTG</th></tr></thead><tbody>{(reports?.daily||[]).map(d=><tr key={d.sales_day}><td>{new Date(d.sales_day).toLocaleDateString("fr-FR")}</td><td>{d.orders}</td><td>{money.format(Number(d.sales))}</td></tr>)}</tbody></table></div>
+     {reports?.sectionErrors?.includes("daily")&&<p className="muted-note">L’historique journalier n’a pas été actualisé. Les données ne doivent pas être considérées comme nulles.</p>}
      <h3>Produits les plus vendus</h3>
      {(reports?.topProducts||[]).map((p,i)=><div className="table-line" key={p.product_name}><span>{i+1}. {p.product_name}</span><span>{p.quantity} vendu(s)</span><strong>{money.format(Number(p.sales))}</strong></div>)}
      <h3>État des stocks</h3>

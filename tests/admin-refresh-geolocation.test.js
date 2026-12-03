@@ -9,11 +9,12 @@ test("admin dashboard retries transient failures and keeps successful sections",
   assert.match(source, /useRef/);
   assert.match(source, /loadRequestRef/);
   assert.match(source, /loadQueuedRef/);
-  assert.match(source, /Promise\.all\(requests\.map/);
-  assert.match(source, /setTimeout\(resolve,500\)/);
-  assert.match(source, /if\(isReady\("dashboard"\)\)setData/);
-  assert.match(source, /Certaines données n'ont pas pu être actualisées/);
-  assert.match(source, /Les autres sections restent disponibles/);
+  assert.match(source, /mapWithConcurrency\(requests/);
+  assert.match(source, /retryTransientRequest\(run\)/);
+  assert.match(source, /if\(isReady\("dashboard"\)\)/);
+  assert.match(source, /setData\(previous=>/);
+  assert.match(source, /Certaines données sont momentanément indisponibles/);
+  assert.match(source, /sections opérationnelles déjà chargées restent accessibles/);
   assert.doesNotMatch(source, /setMessage\("Le tableau de bord est momentanément indisponible/);
 });
 

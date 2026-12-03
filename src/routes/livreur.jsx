@@ -1,18 +1,53 @@
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
+import { retryTransientRequest } from "../lib/resilient-load";
 import { getPreciseCurrentPosition,isPrecisePosition,formatPositionAccuracy,MAX_GPS_ACCURACY_METERS } from "../lib/geolocation";
 import { getCourierDeliveries,courierUpdateDelivery,getDeliveryProofUploadUrl,updateCourierLiveLocation } from "../lib/commerce";
 export const Route=createFileRoute("/livreur")({component:CourierPage});
 
 function CourierPage(){
- const [rows,setRows]=useState([]),[message,setMessage]=useState("Chargement…"),[busy,setBusy]=useState("");
+ const [rows,setRows]=useState([]),[loadMessage,setLoadMessage]=useState("Chargement des livraisons…"),[gpsMessage,setGpsMessage]=useState(""),[actionMessage,setActionMessage]=useState(""),[busy,setBusy]=useState("");
+ const [loadWarning,setLoadWarning]=useState(false);
+ const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
+
  async function load(){
-  try{const token=await getAccessToken();setRows(await getCourierDeliveries({data:{token}}));setMessage("");}
-  catch(e){setMessage(e.message||"Impossible de charger les livraisons.");}
+  if(loadRequestRef.current){
+   loadQueuedRef.current=true;
+   return loadRequestRef.current;
+  }
+  const request=(async()=>{
+   try{
+    const token=await retryTransientRequest(()=>getAccessToken());
+    const nextRows=await retryTransientRequest(()=>getCourierDeliveries({data:{token}}));
+    setRows(nextRows);
+    setLoadMessage("");
+    setLoadWarning(false);
+   }catch(error){
+    setLoadMessage(rows.length
+     ?"La connexion a échoué pendant l’actualisation. Vos livraisons déjà affichées restent disponibles."
+     :"Les livraisons ne sont pas accessibles pour le moment. Aucune mission ni donnée n’a été supprimée. Vérifiez la connexion puis réessayez.");
+    setLoadWarning(true);
+   }
+  })();
+  loadRequestRef.current=request;
+  try{
+   return await request;
+  }finally{
+   if(loadRequestRef.current===request)loadRequestRef.current=null;
+   if(loadQueuedRef.current){
+    loadQueuedRef.current=false;
+    setTimeout(()=>void load(),400);
+   }
+  }
  }
- useEffect(()=>{load();},[]);
+ useEffect(()=>{void load();},[]);
+ useEffect(()=>{
+  const reconnect=()=>{void load();};
+  window.addEventListener("online",reconnect);
+  return ()=>window.removeEventListener("online",reconnect);
+ },[]);
  useRealtimeSync(load);
  const hasActiveDelivery=rows.some(row=>row.status==="in_transit");
  useEffect(()=>{
@@ -22,7 +57,7 @@ function CourierPage(){
    if(!isPrecisePosition(position,MAX_GPS_ACCURACY_METERS)){
     if(!precisionWarningShown){
      precisionWarningShown=true;
-     setMessage("Le GPS ne fournit qu'une position approximative ("+formatPositionAccuracy(position.coords?.accuracy)+"). Le suivi attend une précision de 1 km ou moins.");
+     setGpsMessage("Le GPS ne fournit qu'une position approximative ("+formatPositionAccuracy(position.coords?.accuracy)+"). Le suivi attend une précision de 1 km ou moins.");
     }
     return;
    }
@@ -36,28 +71,30 @@ function CourierPage(){
      token,latitude:position.coords.latitude,longitude:position.coords.longitude,
      accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed,
     }});
-    setMessage("");
+    setGpsMessage("");
    }catch{
-    setMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");
+    setGpsMessage("La position GPS n'a pas pu être actualisée. Vérifiez la connexion.");
    }finally{sending=false;}
   },()=>{
-   setMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation précise.");
+   setGpsMessage("Le signal GPS est indisponible. Vérifiez l'autorisation de localisation précise.");
   },{enableHighAccuracy:true,maximumAge:0,timeout:25000});
   return ()=>navigator.geolocation.clearWatch(watchId);
  },[hasActiveDelivery]);
  async function update(id,payload){
-  setBusy(id);setMessage("");
+  setBusy(id);setActionMessage("");
   try{const token=await getAccessToken();await courierUpdateDelivery({data:{token,deliveryId:id,...payload}});await load();}
-  catch(e){setMessage(e.message||"Mise à jour impossible.");}
+  catch(e){setActionMessage(e.message||"Mise à jour impossible.");}
   finally{setBusy("");}
  }
  return <main className="commerce-page">
   <header className="commerce-header"><Link to="/">← Boutique</Link><strong className="commerce-brand"><img src="/images/lama-market-logo.svg" alt="" aria-hidden="true"/>Espace livreur</strong><Link to="/compte">Mon compte</Link></header>
   <div className="commerce-container">
    <div className="commerce-title"><span>ÉQUIPE LAMA MARKET</span><h1>Mes livraisons</h1><p>Consultez les missions qui vous sont attribuées, les coordonnées du destinataire et les instructions de remise.</p></div>
-   {message&&<div className="commerce-panel" role="status">{message}</div>}
+   {loadMessage&&<div className="commerce-panel" role="status"><span>{loadMessage}</span>{loadWarning&&<button type="button" className="text-button" onClick={()=>void load()}>Réessayer</button>}</div>}
+   {gpsMessage&&<div className="commerce-panel" role="status">{gpsMessage}</div>}
+   {actionMessage&&<div className="commerce-panel" role="status">{actionMessage}</div>}
    {rows.map(d=><Delivery key={d.id} item={d} busy={busy===d.id} onUpdate={update}/>)}
-   {!message&&!rows.length&&<div className="commerce-panel">Aucune livraison ne vous est attribuée.</div>}
+   {!loadMessage&&!rows.length&&<div className="commerce-panel">Aucune livraison ne vous est attribuée.</div>}
   </div>
  </main>;
 }
