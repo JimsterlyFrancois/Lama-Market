@@ -35,11 +35,14 @@ test("admin role checks do not rewrite an already active role", async () => {
 
 test("buyer and courier tracking require precision while admin preview accepts and labels a coarse fix", async () => {
   const home = await read("../src/routes/index.jsx");
+  const navigation = await read("../src/lib/store-navigation.jsx");
   const admin = await read("../src/routes/admin.jsx");
   const courier = await read("../src/routes/livreur.jsx");
   const geolocation = await read("../src/lib/geolocation.js");
   const server = await read("../src/lib/commerce.js");
-  assert.match(home, /getPreciseCurrentPosition/);
+  assert.match(home, /useStoreNavigation/);
+  assert.match(navigation, /getPreciseCurrentPosition/);
+  assert.match(navigation, /watchCurrentPosition/);
   assert.match(courier, /getPreciseCurrentPosition/);
   assert.match(courier, /isPrecisePosition/);
   assert.match(admin, /getPositionForPreview/);
