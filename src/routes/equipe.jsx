@@ -81,15 +81,18 @@ function StaffPage() {
           if (teamFailed) sections.push("liste de l'équipe");
           setNotice("Certaines informations sont temporairement indisponibles (" + sections.join(", ") + "). Les dernières données déjà chargées restent visibles ; les autres tâches restent accessibles. Réessayez l'actualisation.");
           setLoadWarning(true);
+          return false;
         } else {
           setNotice("");
           setLoadWarning(false);
+          return true;
         }
       } catch (error) {
         setNotice(workspace
           ? "La connexion a échoué pendant l'actualisation. Les informations déjà affichées restent disponibles."
           : "Votre espace de travail ne répond pas pour le moment. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
         setLoadWarning(true);
+        return false;
       }
     })();
 
@@ -113,8 +116,8 @@ function StaffPage() {
     try {
       const token = await getAccessToken();
       await fn({ data: { token, ...payload } });
-      await load();
-      setNotice("Mise à jour enregistrée.");
+      const refreshed = await load();
+      if (refreshed) setNotice("Mise à jour enregistrée.");
     } catch (error) {
       setNotice(error.message || "Opération impossible.");
     } finally { setBusy(false); }
