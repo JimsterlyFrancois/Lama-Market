@@ -51,7 +51,14 @@ function StaffPage() {
       try {
         const token = await retryTransientRequest(() => getAccessToken());
         const data = await retryTransientRequest(() => getStaffWorkspace({ data: { token } }));
-        setWorkspace(data);
+        const sectionErrors = data.sectionErrors || [];
+        setWorkspace(previous => ({
+          ...data,
+          profile: sectionErrors.includes("profile") ? previous?.profile ?? data.profile : data.profile,
+          orders: sectionErrors.includes("orders") ? previous?.orders ?? data.orders : data.orders,
+          products: sectionErrors.includes("products") ? previous?.products ?? data.products : data.products,
+          payments: sectionErrors.includes("payments") ? previous?.payments ?? data.payments : data.payments,
+        }));
 
         let teamFailed = false;
         if (data.staffRole === "admin") {
@@ -72,7 +79,7 @@ function StaffPage() {
           };
           const sections = sectionErrors.map(key => labels[key] || key);
           if (teamFailed) sections.push("liste de l'équipe");
-          setNotice("Certaines informations sont temporairement indisponibles (" + sections.join(", ") + "). Les autres tâches restent accessibles. Réessayez l'actualisation.");
+          setNotice("Certaines informations sont temporairement indisponibles (" + sections.join(", ") + "). Les dernières données déjà chargées restent visibles ; les autres tâches restent accessibles. Réessayez l'actualisation.");
           setLoadWarning(true);
         } else {
           setNotice("");
