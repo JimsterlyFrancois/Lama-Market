@@ -58,7 +58,7 @@ test("admin, sales staff and couriers can retry without losing already loaded da
   assert.match(staff, /loadRequestRef/);
   assert.match(staff, /retryTransientRequest/);
   assert.match(staff, /Réessayer/);
-  assert.match(staff, /workspace\?\.orders/);
+  assert.match(staff, /setNotice\(workspace\s*\?/);
 
   assert.match(courier, /loadRequestRef/);
   assert.match(courier, /retryTransientRequest/);
