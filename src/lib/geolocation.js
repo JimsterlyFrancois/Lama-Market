@@ -182,3 +182,24 @@ export function getPreciseCurrentPosition({
     }
   });
 }
+
+
+/** Keep the GPS watch alive while the in-app route is active. */
+export async function watchCurrentPosition(onSuccess, onError, options = {}) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    throw new Error("La géolocalisation GPS n'est pas disponible sur cet appareil.");
+  }
+
+  const watchId = navigator.geolocation.watchPosition(
+    onSuccess,
+    onError,
+    {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 15000,
+      ...options,
+    },
+  );
+
+  return () => navigator.geolocation.clearWatch(watchId);
+}
