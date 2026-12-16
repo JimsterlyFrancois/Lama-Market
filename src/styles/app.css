@@ -833,3 +833,124 @@ html[data-theme="dark"] .lama-route-map-notice{background:#19271e;border-color:#
  .product-edit-actions{padding-bottom:env(safe-area-inset-bottom)}
  .product-edit-actions .account-submit{min-width:0;flex:1}
 }
+
+/* ADM catalogue and product galleries: complete dark-mode color treatment. */
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card {
+  background: #1d2d23;
+  border-color: #344b39;
+  color: #e5eee7;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line {
+  border-top-color: #344b39;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > img,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > .cart-placeholder {
+  background: #24382a;
+  border: 1px solid #344b39;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-info strong {
+  color: #e3efe5;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-info small {
+  color: #aebfb1;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery {
+  border-top-color: #344b39;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item {
+  background: #22352a;
+  border-color: #3a5140;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item > img {
+  background: #24382a;
+  border: 1px solid #344b39;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item > span {
+  color: #c1d2c3;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery > label {
+  background: #1d2d23;
+  border-color: #45604c;
+  color: #c1d2c3;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery > label input[type="file"] {
+  padding: 8px;
+  border: 1px solid #3a5140;
+  border-radius: 8px;
+  background: #101914;
+  color: #e5eee7;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button {
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #c1d2c3;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button:hover,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button:focus-visible {
+  background: #263b2d;
+  border-color: #45604c;
+  color: #f0f6f0;
+  outline: none;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > .text-button:last-child,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item .text-button:last-child {
+  color: #f0aaa2;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .muted-note {
+  color: #aebfb1;
+}
+
+/* Product editing dialog belongs to the same dark ADM workspace. */
+html[data-theme="dark"] .product-edit-dialog {
+  background: #19271e;
+  border-color: #344b39;
+  color: #e5eee7;
+}
+html[data-theme="dark"] .product-edit-header {
+  border-bottom-color: #344b39;
+}
+html[data-theme="dark"] .product-edit-header h2 {
+  color: #e3efe5;
+}
+html[data-theme="dark"] .product-edit-header p,
+html[data-theme="dark"] .product-edit-hint {
+  color: #a0b2a4;
+}
+html[data-theme="dark"] .product-edit-close {
+  background: #24382a;
+  border-color: #45604c;
+  color: #e3efe5;
+}
+html[data-theme="dark"] .product-edit-close:hover {
+  background: #304936;
+}
+html[data-theme="dark"] .product-edit-summary {
+  background: #1d2d23;
+  border-color: #344b39;
+}
+html[data-theme="dark"] .product-edit-summary strong {
+  color: #e3efe5;
+}
+html[data-theme="dark"] .product-edit-summary small {
+  color: #a0b2a4;
+}
+html[data-theme="dark"] .product-edit-preview {
+  background: #24382a;
+  border-color: #45604c;
+}
+html[data-theme="dark"] .product-edit-actions {
+  background: #19271e;
+  border-top-color: #344b39;
+}
+html[data-theme="dark"] .product-edit-actions .text-button {
+  color: #c1d2c3;
+}
+html[data-theme="dark"] .product-edit-actions .text-button:hover {
+  background: #263b2d;
+  color: #f0f6f0;
+}
+html[data-theme="dark"] .product-edit-form input[type="checkbox"] {
+  accent-color: #a8ce70;
+}
