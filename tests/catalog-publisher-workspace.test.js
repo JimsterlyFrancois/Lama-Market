@@ -13,6 +13,7 @@ test("ADM can appoint and revoke a dedicated catalogue publisher", async () => {
   assert.match(team, /value="catalog_editor"/);
   assert.match(commerce, /"manager","cashier","inventory","fulfillment","catalog_editor"/);
   assert.match(commerce, /staff_role=\$2,is_active=\$3/);
+  assert.doesNotMatch(commerce.slice(commerce.indexOf("export const staffUpdateOrderStatus"), commerce.indexOf("export const staffAdjustStock")), /catalog_editor/);
 });
 
 test("catalogue publishing APIs require the dedicated staff role or ADM", async () => {
