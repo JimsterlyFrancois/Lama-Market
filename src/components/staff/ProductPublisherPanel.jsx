@@ -106,7 +106,7 @@ export default function ProductPublisherPanel(){
       const token=await getAccessToken();
       if(editingId){
         await adminUpdateProduct({data:{token,productId:editingId,name:form.name,category:form.category,price:Number(form.price),
-          oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,isActive:shouldPublish}});
+          oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,sku:form.sku,isActive:shouldPublish}});
       }else{
         await adminCreateProduct({data:{token,name:form.name,category:form.category,price:Number(form.price),
           oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,
