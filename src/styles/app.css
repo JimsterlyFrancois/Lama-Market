@@ -834,123 +834,169 @@ html[data-theme="dark"] .lama-route-map-notice{background:#19271e;border-color:#
  .product-edit-actions .account-submit{min-width:0;flex:1}
 }
 
-/* ADM catalogue and product galleries: complete dark-mode color treatment. */
+/* ADM catalogue: neutral charcoal palette with accessible red destructive actions. */
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] {
+  background: #1b2127;
+  border-color: #414a54;
+  color: #e5e9ed;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] h2,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] h3 {
+  color: #f0f2f4;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] p,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .muted-note {
+  color: #b8c0c8;
+}
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card {
-  background: #1d2d23;
-  border-color: #344b39;
-  color: #e5eee7;
+  background: #20272e;
+  border-color: #414b55;
+  color: #e5e9ed;
+  box-shadow: none;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line {
-  border-top-color: #344b39;
+  padding-bottom: 14px;
+  border-top: 0;
+  border-bottom: 1px solid #46505a;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > img,
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > .cart-placeholder {
-  background: #24382a;
-  border: 1px solid #344b39;
+  background: #303942;
+  border: 1px solid #46515b;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-info strong {
-  color: #e3efe5;
+  color: #f0f2f4;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-info small {
-  color: #aebfb1;
+  color: #b8c1c9;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery {
-  border-top-color: #344b39;
+  padding-top: 14px;
+  border-top: 0;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item {
-  background: #22352a;
-  border-color: #3a5140;
+  background: #272f37;
+  border-color: #46515b;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item > img {
-  background: #24382a;
-  border: 1px solid #344b39;
+  background: #303942;
+  border: 1px solid #46515b;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item > span {
-  color: #c1d2c3;
+  color: #c4cbd2;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery > label {
-  background: #1d2d23;
-  border-color: #45604c;
-  color: #c1d2c3;
+  background: #20272e;
+  border-color: #68737e;
+  color: #c4cbd2;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-gallery > label input[type="file"] {
   padding: 8px;
-  border: 1px solid #3a5140;
+  border: 1px solid #46515b;
   border-radius: 8px;
-  background: #101914;
-  color: #e5eee7;
+  background: #171d23;
+  color: #e5e9ed;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button {
   min-height: 36px;
   padding: 8px 10px;
-  border: 1px solid transparent;
+  border: 1px solid #4a555f;
   border-radius: 8px;
-  color: #c1d2c3;
+  background: #272f37;
+  color: #d0d6dc;
 }
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button:hover,
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .text-button:focus-visible {
-  background: #263b2d;
-  border-color: #45604c;
-  color: #f0f6f0;
+  background: #343e48;
+  border-color: #75818d;
+  color: #ffffff;
   outline: none;
 }
-html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-line > .text-button:last-child,
-html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-gallery-item .text-button:last-child {
-  color: #f0aaa2;
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .danger-action {
+  background: #482729;
+  border-color: #8d484b;
+  color: #ffaaa6;
 }
-html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .muted-note {
-  color: #aebfb1;
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .danger-action:hover,
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .danger-action:focus-visible {
+  background: #633136;
+  border-color: #d16b6b;
+  color: #ffffff;
+}
+html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] .admin-product-card .danger-action:focus-visible {
+  outline: 2px solid #f08a86;
+  outline-offset: 2px;
 }
 
-/* Product editing dialog belongs to the same dark ADM workspace. */
+/* Product editing uses the same neutral dark surfaces and readable fields. */
 html[data-theme="dark"] .product-edit-dialog {
-  background: #19271e;
-  border-color: #344b39;
-  color: #e5eee7;
+  background: #1b2229;
+  border-color: #46515b;
+  color: #e5e9ed;
 }
 html[data-theme="dark"] .product-edit-header {
-  border-bottom-color: #344b39;
+  border-bottom-color: #46505a;
 }
 html[data-theme="dark"] .product-edit-header h2 {
-  color: #e3efe5;
+  color: #f0f2f4;
 }
 html[data-theme="dark"] .product-edit-header p,
 html[data-theme="dark"] .product-edit-hint {
-  color: #a0b2a4;
+  color: #b8c0c8;
 }
 html[data-theme="dark"] .product-edit-close {
-  background: #24382a;
-  border-color: #45604c;
-  color: #e3efe5;
+  background: #2a323a;
+  border-color: #56616c;
+  color: #e5e9ed;
 }
 html[data-theme="dark"] .product-edit-close:hover {
-  background: #304936;
+  background: #38424c;
 }
 html[data-theme="dark"] .product-edit-summary {
-  background: #1d2d23;
-  border-color: #344b39;
+  background: #242c34;
+  border-color: #46515b;
 }
 html[data-theme="dark"] .product-edit-summary strong {
-  color: #e3efe5;
+  color: #f0f2f4;
 }
 html[data-theme="dark"] .product-edit-summary small {
-  color: #a0b2a4;
+  color: #b8c0c8;
+}
+html[data-theme="dark"] .product-edit-form label {
+  color: #d0d6dc;
+}
+html[data-theme="dark"] .product-edit-form input:not([type="checkbox"]),
+html[data-theme="dark"] .product-edit-form select,
+html[data-theme="dark"] .product-edit-form textarea {
+  background: #171d23;
+  border-color: #56616c;
+  color: #eef1f4;
+}
+html[data-theme="dark"] .product-edit-form input::placeholder,
+html[data-theme="dark"] .product-edit-form textarea::placeholder {
+  color: #929da7;
+}
+html[data-theme="dark"] .product-edit-form input:focus,
+html[data-theme="dark"] .product-edit-form select:focus,
+html[data-theme="dark"] .product-edit-form textarea:focus {
+  border-color: #8a949e;
+  outline: 2px solid rgba(180, 190, 200, .18);
 }
 html[data-theme="dark"] .product-edit-preview {
-  background: #24382a;
-  border-color: #45604c;
+  background: #2a323a;
+  border-color: #56616c;
 }
 html[data-theme="dark"] .product-edit-actions {
-  background: #19271e;
-  border-top-color: #344b39;
+  background: #1b2229;
+  border-top-color: #46505a;
 }
 html[data-theme="dark"] .product-edit-actions .text-button {
-  color: #c1d2c3;
+  color: #d0d6dc;
 }
 html[data-theme="dark"] .product-edit-actions .text-button:hover {
-  background: #263b2d;
-  color: #f0f6f0;
+  background: #343e48;
+  color: #ffffff;
 }
 html[data-theme="dark"] .product-edit-form input[type="checkbox"] {
-  accent-color: #a8ce70;
+  accent-color: #aab3bc;
 }
