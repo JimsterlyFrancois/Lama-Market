@@ -18,6 +18,7 @@ export default function ProductPublisherPanel(){
   const [catalog,setCatalog]=useState({products:[],categories:[]});
   const [form,setForm]=useState(emptyForm);
   const [editingId,setEditingId]=useState("");
+  const [editingIsActive,setEditingIsActive]=useState(false);
   const [results,setResults]=useState([]);
   const [page,setPage]=useState(1);
   const [pageCount,setPageCount]=useState(1);
@@ -87,14 +88,16 @@ export default function ProductPublisherPanel(){
   }
   function editProduct(product){
     setEditingId(product.id);
+    setEditingIsActive(Boolean(product.is_active));
     setForm({...emptyForm,name:product.name||"",category:product.category||"",price:String(product.price??""),
       oldPrice:product.old_price==null?"":String(product.old_price),description:product.description||"",sku:product.sku||"",imageUrl:product.image_url||""});
     setResults([]);setNotice("Vous modifiez « "+product.name+" ».");
   }
   function cancelEdit(){
-    setEditingId("");setForm({...emptyForm,category:catalog.categories[0]?.slug||""});setResults([]);setPage(1);setNotice("");
+    setEditingId("");setEditingIsActive(false);setForm({...emptyForm,category:catalog.categories[0]?.slug||""});setResults([]);setPage(1);setNotice("");
   }
   async function saveProduct(publish){
+    const shouldPublish = editingId ? (publish || editingIsActive) : publish;
     if(!form.name.trim()||!form.category||form.price===""||!Number.isFinite(Number(form.price))||Number(form.price)<0){
       setNotice("Saisissez un nom, une catégorie et un prix valide.");return;
     }
@@ -103,7 +106,7 @@ export default function ProductPublisherPanel(){
       const token=await getAccessToken();
       if(editingId){
         await adminUpdateProduct({data:{token,productId:editingId,name:form.name,category:form.category,price:Number(form.price),
-          oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,isActive:publish}});
+          oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,isActive:shouldPublish}});
       }else{
         await adminCreateProduct({data:{token,name:form.name,category:form.category,price:Number(form.price),
           oldPrice:form.oldPrice===""?null:Number(form.oldPrice),description:form.description,imageUrl:form.imageUrl,
@@ -112,7 +115,7 @@ export default function ProductPublisherPanel(){
           imageLicenseUrl:form.imageLicenseUrl,sku:form.sku,stock:0,lowStockThreshold:5,isActive:publish}});
       }
       await loadCatalog();cancelEdit();
-      setNotice(publish?"Produit publié dans la boutique.":"Brouillon enregistré. Vous pourrez le publier après vérification.");
+      setNotice(shouldPublish?"Fiche enregistrée dans la boutique.":"Brouillon enregistré. Vous pourrez le publier après vérification.");
     }catch(error){setNotice(error.message||"Impossible d'enregistrer le produit.");}
     finally{setBusy(false);}
   }
@@ -179,7 +182,7 @@ export default function ProductPublisherPanel(){
       {form.imageAttribution&&<small className="product-image-credit">{form.imageAttribution}</small>}
       <div className="staff-section-heading"><div><strong>{editingId?"Modifier la fiche":"Enregistrer une fiche"}</strong></div><div>
         {editingId&&<button type="button" className="text-button" disabled={busy} onClick={cancelEdit}>Annuler</button>}
-        <button type="submit" className="text-button" disabled={busy}>Enregistrer comme brouillon</button>
+        <button type="submit" className="text-button" disabled={busy}>{editingId?"Enregistrer les modifications":"Enregistrer comme brouillon"}</button>
         <button type="button" className="account-submit" disabled={busy} onClick={()=>void saveProduct(true)}>Publier le produit</button>
       </div></div>
     </form>
