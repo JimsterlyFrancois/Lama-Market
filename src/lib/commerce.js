@@ -364,7 +364,7 @@ export const adminCreateProduct = createServerFn({ method: "POST" }).validator((
   if (stock > 0) await db.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",[result.rows[0].id,stock,admin.id]);
   if (data.imageKey) {
     const attribution = clean(data.imageAttribution, 600);
-    const altText = name;
+    const altText = attribution ? name + ". " + attribution : name;
     await db.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary) values($1,$2,$3,true)",[result.rows[0].id,clean(data.imageKey,1024),altText]);
   }
   return { id: result.rows[0].id };
@@ -1116,7 +1116,7 @@ export const publishCatalogProductDraft = createServerFn({ method: "POST" }).val
     await client.query(
       "insert into public.product_images(product_id,storage_key,alt_text,is_primary,source_url,creator_name,license,license_url) values($1,$2,$3,true,$4,$5,$6,$7)",
       [
-        productId, imageKey, attribution ? name + ". " + attribution : name, sourceUrl,
+        productId, imageKey, name, sourceUrl,
         clean(payload.imageCreator, 180) || null, clean(payload.imageLicense, 80) || null, licenseUrl,
       ],
     );
