@@ -677,7 +677,7 @@ function AdminPage(){
          <label>Seuil d'alerte du stock<input type="number" min="0" step="1" value={editingProduct.lowStockThreshold} onChange={event=>setEditingProduct(current=>({...current,lowStockThreshold:event.target.value}))}/></label>
         </div>
         <label>Description<textarea maxLength="2000" rows="4" value={editingProduct.description} onChange={event=>setEditingProduct(current=>({...current,description:event.target.value}))}/></label>
-        <label>Image principale (URL)<input type="url" maxLength="1000" value={editingProduct.imageUrl} onChange={event=>setEditingProduct(current=>({...current,imageUrl:event.target.value}))}/></label>
+        <label>Image principale (URL)<input type="text" maxLength="1000" placeholder="https://…" value={editingProduct.imageUrl} onChange={event=>setEditingProduct(current=>({...current,imageUrl:event.target.value}))}/></label>
         {editingProduct.imageUrl&&<img className="product-edit-preview" src={editingProduct.imageUrl} alt="Aperçu de la nouvelle image principale"/>}
         <label className="check-label"><input type="checkbox" checked={editingProduct.isActive} onChange={event=>setEditingProduct(current=>({...current,isActive:event.target.checked}))}/> Produit visible dans la boutique</label>
         <p className="product-edit-hint">Le stock disponible et la référence SKU restent inchangés. Pour ajuster le stock, utilisez l'onglet Inventaire.</p>
