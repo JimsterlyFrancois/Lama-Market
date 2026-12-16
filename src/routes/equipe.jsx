@@ -4,6 +4,7 @@ import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
+import ProductPublisherPanel from "../components/staff/ProductPublisherPanel";
 import {
   getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
   staffUpdateOrderStatus, staffAdjustStock,
@@ -17,6 +18,7 @@ const roleLabels = {
   cashier: "Caisse et commandes",
   inventory: "Stock et inventaire",
   fulfillment: "Préparation des commandes",
+  product_publisher: "Responsable des publications",
 };
 const statusLabels = {
   confirmed: "Confirmée",
@@ -149,14 +151,15 @@ function StaffPage() {
           <p>{roleLabels[role] || "Espace réservé au personnel"} · Les tâches affichées dépendent de vos autorisations.</p>
         </div>
         {notice && <div className="form-message admin-notice" role="status"><span>{notice}</span>{loadWarning && <button type="button" className="text-button" onClick={() => void load()}>Réessayer</button>}</div>}
-        {workspace && <StaffNav access={{level: role}} />}
+        {workspace && role !== "product_publisher" && <StaffNav access={{level: role}} />}
         {workspace && <>
           <div className="admin-stat-grid">
-            <Stat label="Commandes à traiter" value={workspace.sectionErrors?.includes("orders") ? "—" : workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />
-            <Stat label="Produits suivis" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.length} />
-            <Stat label="Alertes de stock" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.filter(p => p.is_active && p.stock <= p.low_stock_threshold).length} />
-            <Stat label="Paiements récents" value={workspace.sectionErrors?.includes("payments") ? "—" : workspace.payments.length} />
+            {canHandleOrders && <Stat label="Commandes à traiter" value={workspace.sectionErrors?.includes("orders") ? "—" : workspace.orders.filter(o => ["confirmed","preparing","ready_for_delivery"].includes(o.status)).length} />}
+            {(canHandleStock || role === "product_publisher") && <Stat label="Produits suivis" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.length} />}
+            {canHandleStock && <Stat label="Alertes de stock" value={workspace.sectionErrors?.includes("products") ? "—" : workspace.products.filter(p => p.is_active && p.stock <= p.low_stock_threshold).length} />}
+            {canSeePayments && <Stat label="Paiements récents" value={workspace.sectionErrors?.includes("payments") ? "—" : workspace.payments.length} />}
           </div>
+          {role === "product_publisher" && <ProductPublisherPanel />}
 
           {canHandleOrders && <section className="commerce-panel staff-section">
             <div className="staff-section-heading"><div><span className="section-kicker">SERVICE CLIENT</span><h2>Commandes à traiter</h2></div><span className="staff-count">{workspace.orders.length}</span></div>
@@ -213,12 +216,12 @@ function StaffPage() {
               <label>E-mail du compte<input type="email" required value={employee.email} onChange={e => setEmployee({ ...employee, email: e.target.value })} /></label>
               <label>Nom affiché<input required value={employee.displayName} onChange={e => setEmployee({ ...employee, displayName: e.target.value })} /></label>
               <label>Téléphone<input value={employee.phone} onChange={e => setEmployee({ ...employee, phone: e.target.value })} /></label>
-              <label>Responsabilité<select value={employee.staffRole} onChange={e => setEmployee({ ...employee, staffRole: e.target.value })}><option value="cashier">Caisse et commandes</option><option value="inventory">Stock et inventaire</option><option value="fulfillment">Préparation des commandes</option><option value="manager">Responsable de boutique</option></select></label>
+              <label>Responsabilité<select value={employee.staffRole} onChange={e => setEmployee({ ...employee, staffRole: e.target.value })}><option value="cashier">Caisse et commandes</option><option value="inventory">Stock et inventaire</option><option value="fulfillment">Préparation des commandes</option><option value="product_publisher">Responsable des publications</option><option value="manager">Responsable de boutique</option></select></label>
               <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
             </form>
             <div className="staff-team-list">{team.map(member => <div className="staff-team-row" key={member.user_id}>
               <div><strong>{member.display_name}</strong><small>{member.email} · {member.phone || "Téléphone non renseigné"}</small></div>
-              <select value={member.staff_role} disabled={busy} onChange={e => act(adminUpdateStaff, { userId: member.user_id, staffRole: e.target.value, isActive: member.is_active })}><option value="cashier">Caisse</option><option value="inventory">Stock</option><option value="fulfillment">Préparation</option><option value="manager">Responsable</option></select>
+              <select value={member.staff_role} disabled={busy} onChange={e => act(adminUpdateStaff, { userId: member.user_id, staffRole: e.target.value, isActive: member.is_active })}><option value="cashier">Caisse</option><option value="inventory">Stock</option><option value="fulfillment">Préparation</option><option value="product_publisher">Publications</option><option value="manager">Responsable</option></select>
               <button className="text-button" disabled={busy} onClick={() => act(adminUpdateStaff, { userId: member.user_id, staffRole: member.staff_role, isActive: !member.is_active })}>{member.is_active ? "Désactiver" : "Réactiver"}</button>
             </div>)}</div>
           </section>}

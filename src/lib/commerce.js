@@ -341,9 +341,13 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).validator((da
 });
 
 export const adminCreateProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  const admin = await requireRole(data.token, ["admin"]);
-  const name = clean(data.name,180), category = clean(data.category,80), price = Number(data.price), stock = Math.max(0,Math.floor(Number(data.stock)||0));
+  const staff = await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  const canManageStock = ["admin", "manager"].includes(staff.staffRole);
+  const name = clean(data.name,180), category = clean(data.category,80), price = Number(data.price);
+  const stock = canManageStock ? Math.max(0,Math.floor(Number(data.stock)||0)) : 0;
   if (!name || !category || !Number.isFinite(price) || price < 0) fail("Nom, catégorie et prix valides requis.");
+  const imageKey = clean(data.imageKey,1024);
+  if (imageKey && !imageKey.startsWith("products/")) fail("Fichier image produit invalide.");
   const db = await getDb();
   const oldPrice=data.oldPrice===""||data.oldPrice==null?null:Number(data.oldPrice);
   const discountEndsAt=data.discountEndsAt?new Date(data.discountEndsAt):null;
@@ -351,12 +355,14 @@ export const adminCreateProduct = createServerFn({ method: "POST" }).validator((
   if(discountEndsAt&&Number.isNaN(discountEndsAt.getTime()))fail("Date de fin promotionnelle invalide.");
   const categoryRow=await db.query("select slug from public.categories where slug=$1 and is_active=true",[category]);
   if(!categoryRow.rowCount)fail("Sélectionnez une catégorie active.");
-  const result = await db.query("insert into public.products(name,description,category,price,old_price,discount_ends_at,stock,image_url,is_active,sku,low_stock_threshold,sort_order) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0) returning id", [name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,stock,clean(data.imageUrl,1000)||null,data.isActive===true,clean(data.sku,80)||null,Math.max(0,Number(data.lowStockThreshold)||5)]);
-  if (stock > 0) await db.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",[result.rows[0].id,stock,admin.id]);
-  if (data.imageKey) {
-    const attribution = clean(data.imageAttribution, 600);
-    const altText = attribution ? name + ". " + attribution : name;
-    await db.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary) values($1,$2,$3,true)",[result.rows[0].id,clean(data.imageKey,1024),altText]);
+  const threshold = canManageStock ? Math.max(0,Number(data.lowStockThreshold)||5) : 5;
+  const result = await db.query("insert into public.products(name,description,category,price,old_price,discount_ends_at,stock,image_url,is_active,sku,low_stock_threshold,sort_order) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0) returning id", [name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,stock,clean(data.imageUrl,1000)||null,data.isActive===true,clean(data.sku,80)||null,threshold]);
+  if (stock > 0) await db.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",[result.rows[0].id,stock,staff.id]);
+  if (imageKey) {
+    await db.query(
+      "insert into public.product_images(product_id,storage_key,alt_text,is_primary,source_attribution,source_title,source_creator,source_url,license_label,license_url) values($1,$2,$3,true,$4,$5,$6,$7,$8,$9)",
+      [result.rows[0].id,imageKey,name,clean(data.imageAttribution,600)||null,clean(data.imageSourceTitle,180)||null,clean(data.imageSourceCreator,120)||null,clean(data.imageSourceUrl,1000)||null,clean(data.imageLicenseLabel,40)||null,clean(data.imageLicenseUrl,1000)||null],
+    );
   }
   return { id: result.rows[0].id };
 });
@@ -829,7 +835,7 @@ export const saveStorefrontCover = createServerFn({ method: "POST" }).validator(
 
 
 export const getProductImageUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
   const storage = await import("./storage.server");
   return storage.createProductUpload({ contentType: data.contentType, size: Number(data.size) });
 });
@@ -844,12 +850,13 @@ function safeOpenverseThumbnail(value) {
 }
 
 export const searchProductImages = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
   const query = clean(data.query, 160);
   if (query.length < 2) fail("Saisissez au moins deux caractères pour rechercher une image.");
+  const page = Math.min(1000, Math.max(1, Math.trunc(Number(data.page) || 1)));
   const url = new URL("https://api.openverse.org/v1/images/");
   url.searchParams.set("q", query);
-  url.searchParams.set("page", "1");
+  url.searchParams.set("page", String(page));
   url.searchParams.set("page_size", "12");
   url.searchParams.set("license_type", "commercial,modification");
   url.searchParams.set("mature", "false");
@@ -867,11 +874,12 @@ export const searchProductImages = createServerFn({ method: "GET" }).validator((
     licenseUrl: item.license_url || null, sourceUrl: item.foreign_landing_url || null,
     attribution: clean(item.attribution || "", 600), width: Number(item.width) || null, height: Number(item.height) || null,
   }));
-  return { results, total: Number(payload?.result_count) || results.length };
+  const total = Number(payload?.result_count) || results.length;
+  return { results, total, page: Number(payload?.page) || page, pageCount: Number(payload?.page_count) || Math.max(1, Math.ceil(total / 12)) };
 });
 
 export const adminImportProductImage = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
   const imageId = clean(data.imageId, 50);
   if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
   const storage = await import("./storage.server");
@@ -880,7 +888,8 @@ export const adminImportProductImage = createServerFn({ method: "POST" }).valida
 
 
 export const adminUpdateProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  const staff = await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  const canManageStock = ["admin", "manager"].includes(staff.staffRole);
   const name=clean(data.name,180), category=clean(data.category,80), price=Number(data.price);
   if(!name||!category||!Number.isFinite(price)||price<0) fail("Nom, catégorie et prix valides requis.");
   const db=await getDb();
@@ -890,7 +899,8 @@ export const adminUpdateProduct = createServerFn({ method: "POST" }).validator((
   if (oldPrice !== null && (!Number.isFinite(oldPrice) || oldPrice <= price)) fail("Le prix normal doit être supérieur au prix actuel.");
   const discountEndsAt = data.discountEndsAt ? new Date(data.discountEndsAt) : null;
   if (discountEndsAt && Number.isNaN(discountEndsAt.getTime())) fail("Date de fin promotionnelle invalide.");
-  const result=await db.query("update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,discount_ends_at=$7,image_url=$8,is_active=$9,low_stock_threshold=$10,updated_at=now() where id=$1 and deleted_at is null returning id",[data.productId,name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,clean(data.imageUrl,1000)||null,data.isActive===true,Math.max(0,Number(data.lowStockThreshold)||5)]);
+  const threshold = canManageStock ? Math.max(0,Number(data.lowStockThreshold)||5) : null;
+  const result=await db.query("update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,discount_ends_at=$7,image_url=$8,is_active=$9,low_stock_threshold=coalesce($10,low_stock_threshold),updated_at=now() where id=$1 and deleted_at is null returning id",[data.productId,name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,clean(data.imageUrl,1000)||null,data.isActive===true,threshold]);
   if(!result.rowCount) fail("Produit introuvable.");
   return {ok:true};
 });
@@ -928,7 +938,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   const db = await getDb();
   const canSeeOrders = ["admin","manager","cashier","fulfillment"].includes(staff.staffRole);
   const canSeePayments = ["admin","manager","cashier"].includes(staff.staffRole);
-  const canSeeProducts = ["admin","manager","inventory"].includes(staff.staffRole);
+  const canSeeProducts = ["admin","manager","inventory","product_publisher"].includes(staff.staffRole);
 
   const requests = [
     ["orders", canSeeOrders ? () => db.query("select o.id,o.order_number,o.status,o.payment_status,o.delivery_status,o.total,o.created_at,coalesce(json_agg(json_build_object('name',oi.product_name,'quantity',oi.quantity)) filter(where oi.id is not null),'[]') items from public.orders o left join public.order_items oi on oi.order_id=o.id where o.status not in ('completed','cancelled') group by o.id order by o.created_at asc limit 40").then(result => result.rows) : null],
@@ -957,6 +967,38 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   };
 });
 
+export const getStaffCatalog = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  const db = await getDb();
+  const [products, categories] = await Promise.all([
+    db.query(`select p.id,p.name,p.description,p.category,c.name category_name,p.price,p.old_price,p.discount_ends_at,
+      p.image_url,p.is_active,p.sku,p.sort_order,
+      coalesce((select json_agg(json_build_object(
+        'id',pi.id,'storage_key',pi.storage_key,'altText',pi.alt_text,'isPrimary',pi.is_primary,'sortOrder',pi.sort_order,
+        'sourceAttribution',pi.source_attribution,'sourceTitle',pi.source_title,'sourceCreator',pi.source_creator,
+        'sourceUrl',pi.source_url,'licenseLabel',pi.license_label,'licenseUrl',pi.license_url
+      ) order by pi.is_primary desc,pi.sort_order,pi.created_at) from public.product_images pi where pi.product_id=p.id),'[]'::json) images
+      from public.products p left join public.categories c on c.slug=p.category
+      where p.deleted_at is null order by p.is_active desc,p.updated_at desc,p.name asc`),
+    db.query("select slug,name from public.categories where is_active=true order by sort_order,name"),
+  ]);
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+  const imageBase = endpoint ? `${endpoint}/product-images/` : "";
+  return {
+    products: products.rows.map(product => ({
+      ...product,
+      images: (product.images || []).map(image => ({
+        ...image,
+        url: imageBase && image.storage_key ? imageBase + image.storage_key : null,
+      })),
+      image_url: product.image_url || ((product.images || []).find(image => image.isPrimary)?.storage_key && imageBase
+        ? imageBase + (product.images || []).find(image => image.isPrimary).storage_key
+        : null),
+    })),
+    categories: categories.rows,
+  };
+});
+
 export const adminListStaff = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const db = await getDb();
@@ -969,7 +1011,7 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
   const email = clean(data.email, 254).toLowerCase();
   const displayName = clean(data.displayName, 120);
   const role = clean(data.staffRole, 30);
-  if (!email || !displayName || !["manager","cashier","inventory","fulfillment"].includes(role)) fail("E-mail, nom et fonction valides requis.");
+  if (!email || !displayName || !["manager","cashier","inventory","fulfillment","product_publisher"].includes(role)) fail("E-mail, nom et fonction valides requis.");
   const db = await getDb();
   const found = await db.query('select id from neon_auth."user" where lower(email)=lower($1) limit 1', [email]);
   if (!found.rowCount) fail("La personne doit d'abord créer son compte Lama Market.");
@@ -980,7 +1022,7 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
 export const adminUpdateStaff = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const role = clean(data.staffRole, 30);
-  if (!["manager","cashier","inventory","fulfillment"].includes(role)) fail("Fonction invalide.");
+  if (!["manager","cashier","inventory","fulfillment","product_publisher"].includes(role)) fail("Fonction invalide.");
   const result = await (await getDb()).query("update public.staff_members set staff_role=$2,is_active=$3,updated_at=now() where user_id=$1 returning user_id", [data.userId, role, data.isActive === true]);
   if (!result.rowCount) fail("Employé introuvable.");
   return { ok: true };
@@ -1185,7 +1227,7 @@ export const adminArchiveCoupon=createServerFn({method:"POST"}).validator((data)
 });
 
 export const adminAddProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireRole(data.token,["admin"]);
+  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);
   const key=clean(data.storageKey,1024);if(!key.startsWith("products/"))fail("Fichier image produit invalide.");
   const db=await getDb(),client=await db.connect();
   try{
@@ -1196,14 +1238,17 @@ export const adminAddProductImage=createServerFn({method:"POST"}).validator((dat
     if(count.rows[0].count>=8)fail("Maximum de 8 images par produit.");
     const primary=data.isPrimary===true||count.rows[0].count===0;
     if(primary)await client.query("update public.product_images set is_primary=false where product_id=$1",[data.productId]);
-    const r=await client.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary,sort_order) values($1,$2,$3,$4,$5) returning id",[data.productId,key,clean(data.altText,180)||null,primary,Math.max(0,Math.trunc(Number(data.sortOrder)||0))]);
+    const r=await client.query(
+      "insert into public.product_images(product_id,storage_key,alt_text,is_primary,sort_order,source_attribution,source_title,source_creator,source_url,license_label,license_url) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id",
+      [data.productId,key,clean(data.altText,180)||null,primary,Math.max(0,Math.trunc(Number(data.sortOrder)||0)),clean(data.sourceAttribution,600)||null,clean(data.sourceTitle,180)||null,clean(data.sourceCreator,120)||null,clean(data.sourceUrl,1000)||null,clean(data.licenseLabel,40)||null,clean(data.licenseUrl,1000)||null],
+    );
     const endpoint=process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/,"");
     if(primary&&endpoint)await client.query("update public.products set image_url=$2,updated_at=now() where id=$1",[data.productId,`${endpoint}/product-images/${key}`]);
     await client.query("commit");return {id:r.rows[0].id,primary};
   }catch(e){await client.query("rollback");throw e;}finally{client.release();}
 });
 export const adminSetPrimaryProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireRole(data.token,["admin"]);const db=await getDb(),client=await db.connect();
+  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);const db=await getDb(),client=await db.connect();
   try{
     await client.query("begin");
     const r=await client.query("select product_id,storage_key from public.product_images where id=$1 for update",[data.imageId]);if(!r.rowCount)fail("Image introuvable.");
@@ -1215,7 +1260,7 @@ export const adminSetPrimaryProductImage=createServerFn({method:"POST"}).validat
   }catch(e){await client.query("rollback");throw e;}finally{client.release();}
 });
 export const adminDeleteProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireRole(data.token,["admin"]);const db=await getDb(),client=await db.connect();
+  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);const db=await getDb(),client=await db.connect();
   try{
     await client.query("begin");
     const r=await client.query("select product_id,is_primary from public.product_images where id=$1 for update",[data.imageId]);if(!r.rowCount)fail("Image introuvable.");
