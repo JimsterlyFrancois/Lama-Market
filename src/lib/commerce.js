@@ -104,7 +104,7 @@ export const getCatalog = createServerFn({ method: "GET" }).handler(async () => 
       case when p.old_price is not null and p.discount_ends_at is not null and p.discount_ends_at<=now() then p.old_price else p.price end price,
       case when p.discount_ends_at is not null and p.discount_ends_at<=now() then null else p.old_price end old_price,
       p.discount_ends_at,p.stock,p.badge,p.rating,p.reviews,p.image_url,p.is_active,p.sort_order,p.sku,p.slug,p.is_featured,
-      coalesce((select json_agg(json_build_object('id',pi.id,'storage_key',pi.storage_key,'altText',pi.alt_text,'isPrimary',pi.is_primary,'sortOrder',pi.sort_order) order by pi.is_primary desc,pi.sort_order,pi.created_at) from public.product_images pi where pi.product_id=p.id),'[]'::json) images
+      coalesce((select json_agg(json_build_object('id',pi.id,'storage_key',pi.storage_key,'altText',p.name,'isPrimary',pi.is_primary,'sortOrder',pi.sort_order) order by pi.is_primary desc,pi.sort_order,pi.created_at) from public.product_images pi where pi.product_id=p.id),'[]'::json) images
       from public.products p left join public.categories c on c.slug=p.category where p.is_active=true and p.deleted_at is null order by p.is_featured desc,p.sort_order asc,p.name asc`),
     db.query("select slug,name from public.categories where is_active=true order by sort_order"),
   ]);
@@ -364,7 +364,7 @@ export const adminCreateProduct = createServerFn({ method: "POST" }).validator((
   if (stock > 0) await db.query("insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",[result.rows[0].id,stock,admin.id]);
   if (data.imageKey) {
     const attribution = clean(data.imageAttribution, 600);
-    const altText = attribution ? name + ". " + attribution : name;
+    const altText = name;
     await db.query("insert into public.product_images(product_id,storage_key,alt_text,is_primary) values($1,$2,$3,true)",[result.rows[0].id,clean(data.imageKey,1024),altText]);
   }
   return { id: result.rows[0].id };
