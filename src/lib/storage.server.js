@@ -193,7 +193,7 @@ export async function importOpenverseProductImage({ imageId }) {
   const licenseLabel = license.toUpperCase() + (detail.license_version ? " " + detail.license_version : "");
   const attribution = ["Photo « " + title + " »", "par " + creator, "licence " + licenseLabel,
     sourceUrl ? "source : " + sourceUrl : "", licenseUrl ? "conditions : " + licenseUrl : ""].filter(Boolean).join(" — ").slice(0, 600);
-  return { key, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, attribution, title, creator, license: licenseLabel, licenseUrl, sourceUrl };
+  return { key, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, attribution, title, creator, creatorName: creator, license: licenseLabel, licenseUrl, sourceUrl };
 }
 
 /** Admin-only helper: signed upload for the animated storefront cover. */
