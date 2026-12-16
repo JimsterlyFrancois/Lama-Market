@@ -63,6 +63,7 @@ function AdminPage(){
  const [message,setMessage]=useState("Chargement du tableau de bord…"),[busy,setBusy]=useState(false),[coverUrl,setCoverUrl]=useState("");
  const [loadWarning,setLoadWarning]=useState(false);
  const [product,setProduct]=useState(emptyProduct),[zone,setZone]=useState(emptyZone),[courier,setCourier]=useState(emptyCourier);
+ const [editingProduct,setEditingProduct]=useState(null);
  const [category,setCategory]=useState(emptyCategory),[editingCategory,setEditingCategory]=useState("");
  const [coupon,setCoupon]=useState(emptyCoupon),[editingCoupon,setEditingCoupon]=useState("");
  const [history,setHistory]=useState([]),[historyProduct,setHistoryProduct]=useState("");
@@ -393,13 +394,43 @@ function AdminPage(){
   const ok=await act(adminCreateProduct,{...product,price:Number(product.price),oldPrice:product.oldPrice===""?null:Number(product.oldPrice),stock:Number(product.stock),lowStockThreshold:Number(product.lowStockThreshold),imageKey:product.imageKey,imageAttribution:product.imageAttribution},"Produit créé.");
   if(ok)setProduct({...emptyProduct,category:categories.find(c=>c.is_active)?.slug||""});
  }
- async function editProduct(p){
-  const name=window.prompt("Nom du produit",p.name);if(name===null)return;
-  const price=window.prompt("Prix actuel HTG",String(p.price));if(price===null)return;
-  const old=window.prompt("Prix normal (laisser vide sans promotion)",p.old_price==null?"":String(p.old_price));if(old===null)return;
-  const description=window.prompt("Description",p.description||"");if(description===null)return;
-  const date=window.prompt("Fin de promotion (ISO, ex. 2026-12-31T23:59:00) ou vide",p.discount_ends_at||"");if(date===null)return;
-  await act(adminUpdateProduct,{productId:p.id,name,price:Number(price),category:p.category,description,imageUrl:p.image_url,isActive:p.is_active,oldPrice:old===""?null:Number(old),discountEndsAt:date||null,lowStockThreshold:p.low_stock_threshold},"Produit modifié.");
+ function editProduct(p){
+  const activeCategory=categories.some(category=>category.slug===p.category&&category.is_active);
+  const discountDate=p.discount_ends_at?new Date(p.discount_ends_at):null;
+  setEditingProduct({
+   productId:p.id,
+   name:p.name||"",
+   category:activeCategory?p.category:"",
+   price:String(p.price??""),
+   oldPrice:p.old_price==null?"":String(p.old_price),
+   discountEndsAt:discountDate&&!Number.isNaN(discountDate.getTime())?new Date(discountDate.getTime()-discountDate.getTimezoneOffset()*60000).toISOString().slice(0,16):"",
+   description:p.description||"",
+   imageUrl:p.image_url||"",
+   lowStockThreshold:String(p.low_stock_threshold??5),
+   isActive:p.is_active!==false,
+   currentStock:p.stock??0,
+   currentSku:p.sku||"",
+  });
+  setMessage("");
+ }
+ async function saveProductChanges(event){
+  event.preventDefault();
+  if(!editingProduct)return;
+  const oldPrice=editingProduct.oldPrice.trim()===""?null:Number(editingProduct.oldPrice);
+  const discountEndsAt=editingProduct.discountEndsAt?new Date(editingProduct.discountEndsAt).toISOString():null;
+  const ok=await act(adminUpdateProduct,{
+   productId:editingProduct.productId,
+   name:editingProduct.name.trim(),
+   category:editingProduct.category,
+   price:Number(editingProduct.price),
+   oldPrice,
+   discountEndsAt,
+   description:editingProduct.description,
+   imageUrl:editingProduct.imageUrl,
+   isActive:editingProduct.isActive,
+   lowStockThreshold:Number(editingProduct.lowStockThreshold),
+  },"Produit modifié.");
+  if(ok)setEditingProduct(null);
  }
  async function saveZone(e){
   e.preventDefault();
@@ -621,6 +652,42 @@ function AdminPage(){
      </article>)}
      {!data.products.length&&!data.sectionErrors?.includes("products")&&!data.clientSectionErrors?.includes("dashboard")&&<p className="muted-note">Aucun produit enregistré.</p>}
      {data.sectionErrors?.includes("products")&&<p className="muted-note">Le catalogue est temporairement indisponible. Les autres fonctions ADM restent accessibles ; actualisez pour réessayer.</p>}
+     {editingProduct&&<div className="product-edit-overlay" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setEditingProduct(null);}}>
+      <section className="product-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-product-title" onKeyDown={event=>{if(event.key==="Escape"&&!busy)setEditingProduct(null);}}>
+       <header className="product-edit-header">
+        <div><span className="section-kicker">FICHE PRODUIT</span><h2 id="edit-product-title">Modifier le produit</h2><p>Les modifications seront appliquées à la fiche sélectionnée.</p></div>
+        <button type="button" className="product-edit-close" aria-label="Fermer" disabled={busy} onClick={()=>setEditingProduct(null)}>×</button>
+       </header>
+       <div className="product-edit-summary">
+        {editingProduct.imageUrl?<img src={editingProduct.imageUrl} alt="" />:<div className="cart-placeholder">LM</div>}
+        <div><strong>{editingProduct.name||"Produit sans nom"}</strong><small>Stock : {editingProduct.currentStock} · Référence : {editingProduct.currentSku||"Non définie"}</small></div>
+       </div>
+       <form className="account-form product-edit-form" onSubmit={saveProductChanges}>
+        <div className="form-two">
+         <label>Nom du produit<input autoFocus required maxLength="180" value={editingProduct.name} onChange={event=>setEditingProduct(current=>({...current,name:event.target.value}))}/></label>
+         <label>Catégorie<select required value={editingProduct.category} onChange={event=>setEditingProduct(current=>({...current,category:event.target.value}))}><option value="">Choisir une catégorie</option>{categories.filter(category=>category.is_active).map(category=><option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label>
+        </div>
+        {!editingProduct.category&&<p className="product-edit-hint">La catégorie actuelle n'est plus active. Choisissez une catégorie disponible avant d'enregistrer.</p>}
+        <div className="form-two">
+         <label>Prix actuel (HTG)<input type="number" min="0" step="0.01" required value={editingProduct.price} onChange={event=>setEditingProduct(current=>({...current,price:event.target.value}))}/></label>
+         <label>Prix normal (HTG, facultatif)<input type="number" min="0" step="0.01" value={editingProduct.oldPrice} onChange={event=>setEditingProduct(current=>({...current,oldPrice:event.target.value}))}/></label>
+        </div>
+        <div className="form-two">
+         <label>Fin de promotion<input type="datetime-local" value={editingProduct.discountEndsAt} onChange={event=>setEditingProduct(current=>({...current,discountEndsAt:event.target.value}))}/></label>
+         <label>Seuil d'alerte du stock<input type="number" min="0" step="1" value={editingProduct.lowStockThreshold} onChange={event=>setEditingProduct(current=>({...current,lowStockThreshold:event.target.value}))}/></label>
+        </div>
+        <label>Description<textarea maxLength="2000" rows="4" value={editingProduct.description} onChange={event=>setEditingProduct(current=>({...current,description:event.target.value}))}/></label>
+        <label>Image principale (URL)<input type="url" maxLength="1000" value={editingProduct.imageUrl} onChange={event=>setEditingProduct(current=>({...current,imageUrl:event.target.value}))}/></label>
+        {editingProduct.imageUrl&&<img className="product-edit-preview" src={editingProduct.imageUrl} alt="Aperçu de la nouvelle image principale"/>}
+        <label className="check-label"><input type="checkbox" checked={editingProduct.isActive} onChange={event=>setEditingProduct(current=>({...current,isActive:event.target.checked}))}/> Produit visible dans la boutique</label>
+        <p className="product-edit-hint">Le stock disponible et la référence SKU restent inchangés. Pour ajuster le stock, utilisez l'onglet Inventaire.</p>
+        <div className="product-edit-actions">
+         <button type="button" className="text-button" disabled={busy} onClick={()=>setEditingProduct(null)}>Annuler</button>
+         <button className="account-submit" disabled={busy||!categories.some(category=>category.slug===editingProduct.category&&category.is_active)}>{busy?"Enregistrement…":"Enregistrer les modifications"}</button>
+        </div>
+       </form>
+      </section>
+     </div>}
     </section>
 
     {historyProduct&&<section className="commerce-panel" data-admin-panel="products" hidden={activeTab!=="products"}><div className="staff-section-heading"><h2>Historique des mouvements de stock</h2><button className="text-button" onClick={()=>{setHistoryProduct("");setHistory([]);}}>Fermer</button></div>{history.map(item=><div className="table-line" key={item.id}><span>{new Date(item.created_at).toLocaleString("fr-FR")} · {item.movement_type}<small>{item.note||""} · {item.actor_name||"Système"}</small></span><strong>{Number(item.quantity_delta)>0?"+":""}{item.quantity_delta}</strong></div>)}{!history.length&&<p className="muted-note">Aucun mouvement enregistré.</p>}</section>}
