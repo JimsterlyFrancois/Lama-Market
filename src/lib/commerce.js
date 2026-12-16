@@ -900,7 +900,8 @@ export const adminUpdateProduct = createServerFn({ method: "POST" }).validator((
   const discountEndsAt = data.discountEndsAt ? new Date(data.discountEndsAt) : null;
   if (discountEndsAt && Number.isNaN(discountEndsAt.getTime())) fail("Date de fin promotionnelle invalide.");
   const threshold = canManageStock ? Math.max(0,Number(data.lowStockThreshold)||5) : null;
-  const result=await db.query("update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,discount_ends_at=$7,image_url=$8,is_active=$9,low_stock_threshold=coalesce($10,low_stock_threshold),updated_at=now() where id=$1 and deleted_at is null returning id",[data.productId,name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,clean(data.imageUrl,1000)||null,data.isActive===true,threshold]);
+  const hasSku = Object.prototype.hasOwnProperty.call(data, "sku");
+  const result=await db.query("update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,discount_ends_at=$7,image_url=$8,is_active=$9,low_stock_threshold=coalesce($10,low_stock_threshold),sku=case when $11 then $12 else sku end,updated_at=now() where id=$1 and deleted_at is null returning id",[data.productId,name,clean(data.description,2000)||null,category,price,oldPrice,discountEndsAt,clean(data.imageUrl,1000)||null,data.isActive===true,threshold,hasSku,clean(data.sku,80)||null]);
   if(!result.rowCount) fail("Produit introuvable.");
   return {ok:true};
 });
