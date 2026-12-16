@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("ADM can appoint and revoke a dedicated catalogue publisher", async () => {
+  const migration = await read("../database/migrations/202612150001_catalog_publisher_workspace.sql");
+  const commerce = await read("../src/lib/commerce.js");
+  const team = await read("../src/routes/equipe.jsx");
+
+  assert.match(migration, /catalog_editor/);
+  assert.match(team, /value="catalog_editor"/);
+  assert.match(commerce, /"manager","cashier","inventory","fulfillment","catalog_editor"/);
+  assert.match(commerce, /staff_role=\$2,is_active=\$3/);
+  assert.doesNotMatch(commerce.slice(commerce.indexOf("export const staffUpdateOrderStatus"), commerce.indexOf("export const staffAdjustStock")), /catalog_editor/);
+});
+
+test("catalogue publishing APIs require the dedicated staff role or ADM", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const start = commerce.indexOf("export const getCatalogPublicationWorkspace");
+  const end = commerce.indexOf("export const staffUpdateOrderStatus", start);
+  assert.ok(start >= 0 && end > start);
+  const publicationApi = commerce.slice(start, end);
+
+  assert.match(publicationApi, /requireStoreStaff\(data\.token, \["catalog_editor"\]\)/);
+  assert.match(publicationApi, /created_by=\$1/);
+  assert.match(publicationApi, /for update/);
+  assert.match(publicationApi, /product_images/);
+  assert.match(publicationApi, /license_url/);
+});
+
+test("publisher workspace supports licensed image search, durable drafts, and publication", async () => {
+  const component = await read("../src/components/staff/CatalogWorkspace.jsx");
+  const commerce = await read("../src/lib/commerce.js");
+
+  assert.match(component, /searchProductImages/);
+  assert.match(component, /Page \{resultPage\}/);
+  assert.match(component, /saveCatalogProductDraft/);
+  assert.match(component, /publishCatalogProductDraft/);
+  assert.match(commerce, /const pageSize = 20/);
+  assert.match(commerce, /hasMore/);
+});
+
+test("customer catalog exposes product-name alt text, not image attribution metadata", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const catalogStart = commerce.indexOf("export const getCatalog");
+  const catalogEnd = commerce.indexOf("export const getMyProfile", catalogStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart);
+  const publicCatalog = commerce.slice(catalogStart, catalogEnd);
+
+  assert.match(publicCatalog, /'altText',p\.name/);
+  assert.doesNotMatch(publicCatalog, /source_url|creator_name|license_url/);
+
+  const publishStart = commerce.indexOf("export const publishCatalogProductDraft");
+  const publishEnd = commerce.indexOf("export const staffUpdateOrderStatus", publishStart);
+  const publishApi = commerce.slice(publishStart, publishEnd);
+  assert.match(publishApi, /creator_name,license,license_url/);
+  assert.match(publishApi, /productId, imageKey, name, sourceUrl/);
+});
