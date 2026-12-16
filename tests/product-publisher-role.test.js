@@ -18,9 +18,9 @@ test("publisher is restricted to product content and images",async()=>{
   const update=commerce.slice(commerce.indexOf("export const adminUpdateProduct"),commerce.indexOf("export const adminArchiveProduct"));
   const archive=commerce.slice(commerce.indexOf("export const adminArchiveProduct"),commerce.indexOf("export const markNotificationRead"));
   const stock=commerce.slice(commerce.indexOf("export const staffAdjustStock"),commerce.indexOf("export const adminGetProductStockHistory"));
-  assert.match(create,/requireStoreStaff\(data\.token, \["admin", "manager", "product_publisher"\]\)/);
+  assert.match(create,/requireStoreStaff\(data\.token, \["admin", "product_publisher"\]\)/);
   assert.match(create,/const stock = canManageStock[\s\S]*: 0/);
-  assert.match(update,/requireStoreStaff\(data\.token, \["admin", "manager", "product_publisher"\]\)/);
+  assert.match(update,/requireStoreStaff\(data\.token, \["admin", "product_publisher"\]\)/);
   assert.match(update,/low_stock_threshold=coalesce/);
   assert.match(archive,/requireRole\(data\.token, \["admin"\]\)/);
   assert.match(stock,/requireStoreStaff\(data\.token, \["admin","manager","inventory"\]\)/);
