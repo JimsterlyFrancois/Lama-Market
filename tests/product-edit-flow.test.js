@@ -46,3 +46,15 @@ test("product editing dialog has responsive styles and clear saving state", asyn
   assert.match(admin, /busy\?"Enregistrement…":"Enregistrer les modifications"/);
   assert.match(admin, /disabled=\{busy\}/);
 });
+
+test("admin product updates preserve an explicitly selected zero stock threshold", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const start = commerce.indexOf("export const adminUpdateProduct");
+  const end = commerce.indexOf("export const adminArchiveProduct", start);
+  assert.ok(start >= 0 && end > start);
+  const updateFlow = commerce.slice(start, end);
+  assert.match(updateFlow, /thresholdValue===""\|\|thresholdValue==null/);
+  assert.match(updateFlow, /Number\.isFinite\(Number\(thresholdValue\)\)/);
+  assert.match(updateFlow, /Math\.max\(0,Number\(thresholdValue\)\)/);
+  assert.match(updateFlow, /lowStockThreshold\]\)/);
+});
