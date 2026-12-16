@@ -12,7 +12,7 @@ test("ADM can appoint and revoke a dedicated catalogue publisher", async () => {
   assert.match(migration, /catalog_editor/);
   assert.match(team, /value="catalog_editor"/);
   assert.match(commerce, /"manager","cashier","inventory","fulfillment","catalog_editor"/);
-  assert.match(commerce, /staff_role=$2,is_active=$3/);
+  assert.match(commerce, /staff_role=\$2,is_active=\$3/);
 });
 
 test("catalogue publishing APIs require the dedicated staff role or ADM", async () => {
@@ -22,8 +22,8 @@ test("catalogue publishing APIs require the dedicated staff role or ADM", async 
   assert.ok(start >= 0 && end > start);
   const publicationApi = commerce.slice(start, end);
 
-  assert.match(publicationApi, /requireStoreStaff\\(data\\.token, \\["catalog_editor"\\]\\)/);
-  assert.match(publicationApi, /created_by=$1/);
+  assert.match(publicationApi, /requireStoreStaff\(data\.token, \["catalog_editor"\]\)/);
+  assert.match(publicationApi, /created_by=\$1/);
   assert.match(publicationApi, /for update/);
   assert.match(publicationApi, /product_images/);
   assert.match(publicationApi, /license_url/);
@@ -34,7 +34,7 @@ test("publisher workspace supports licensed image search, durable drafts, and pu
   const commerce = await read("../src/lib/commerce.js");
 
   assert.match(component, /searchProductImages/);
-  assert.match(component, /Page \\{resultPage\\}/);
+  assert.match(component, /Page \{resultPage\}/);
   assert.match(component, /saveCatalogProductDraft/);
   assert.match(component, /publishCatalogProductDraft/);
   assert.match(commerce, /const pageSize = 20/);
