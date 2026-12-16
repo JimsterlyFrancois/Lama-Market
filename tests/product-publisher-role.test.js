@@ -23,6 +23,7 @@ test("publisher is restricted to product content and images",async()=>{
   assert.match(create,/const stock = canManageStock[\s\S]*: 0/);
   assert.match(update,/requireStoreStaff\(data\.token, \["admin", "product_publisher"\]\)/);
   assert.match(update,/low_stock_threshold=coalesce/);
+  assert.match(update,/sku=case when \$11 then \$12 else sku end/);
   assert.match(archive,/requireRole\(data\.token, \["admin"\]\)/);
   assert.match(stock,/requireStoreStaff\(data\.token, \["admin","manager","inventory"\]\)/);
   assert.match(workspace,/staff\.staffRole === "product_publisher"[\s\S]*select id,name,is_active/);
