@@ -22,7 +22,7 @@ test("catalogue publishing APIs require the dedicated staff role or ADM", async 
   assert.ok(start >= 0 && end > start);
   const publicationApi = commerce.slice(start, end);
 
-  assert.match(publicationApi, /requireStoreStaff(data.token, ["catalog_editor"])/);
+  assert.match(publicationApi, /requireStoreStaff\\(data\\.token, \\["catalog_editor"\\]\\)/);
   assert.match(publicationApi, /created_by=$1/);
   assert.match(publicationApi, /for update/);
   assert.match(publicationApi, /product_images/);
@@ -34,9 +34,9 @@ test("publisher workspace supports licensed image search, durable drafts, and pu
   const commerce = await read("../src/lib/commerce.js");
 
   assert.match(component, /searchProductImages/);
-  assert.match(component, /Page {resultPage}/);
+  assert.match(component, /Page \\{resultPage\\}/);
   assert.match(component, /saveCatalogProductDraft/);
   assert.match(component, /publishCatalogProductDraft/);
-  assert.match(commerce, /page_size", "20"/);
+  assert.match(commerce, /const pageSize = 20/);
   assert.match(commerce, /hasMore/);
 });
