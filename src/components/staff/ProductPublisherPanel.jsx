@@ -57,6 +57,7 @@ export default function ProductPublisherPanel(){
         await adminAddProductImage({data:{token,productId:editingId,storageKey:imported.key,altText:form.name||imported.title,isPrimary:true,
           sourceAttribution:imported.attribution,sourceTitle:imported.title,sourceCreator:imported.creator,
           sourceUrl:imported.sourceUrl,licenseLabel:imported.license,licenseUrl:imported.licenseUrl}});
+        setForm(current=>({...current,imageUrl:imported.publicUrl,imageKey:""}));
         await loadCatalog();setNotice("Photo importée et ajoutée à la galerie.");
       }else{
         setForm(current=>({...current,imageUrl:imported.publicUrl,imageKey:imported.key,imageAttribution:imported.attribution||"",
@@ -77,6 +78,7 @@ export default function ProductPublisherPanel(){
       if(!response.ok)throw new Error("Le transfert de l'image a échoué.");
       if(editingId){
         await adminAddProductImage({data:{token,productId:editingId,storageKey:signed.key,altText:form.name,isPrimary:true}});
+        setForm(current=>({...current,imageUrl:signed.publicUrl,imageKey:"",imageAttribution:""}));
         await loadCatalog();
       }else setForm(current=>({...current,imageUrl:signed.publicUrl,imageKey:signed.key,imageAttribution:""}));
       setNotice("Image enregistrée dans le stockage de Lama Market.");
@@ -192,6 +194,8 @@ export default function ProductPublisherPanel(){
       </div>
       {(product.images||[]).length>0&&<div className="admin-product-gallery">{product.images.map(image=><div className="admin-gallery-item" key={image.id}>
         {image.url&&<img src={image.url} alt={image.altText||product.name}/>}<span>{image.isPrimary?"Principale":"Secondaire"}</span>
+        {image.sourceAttribution&&<small>{image.sourceAttribution}</small>}
+        {image.sourceUrl&&<a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Source</a>}
         {!image.isPrimary&&<button type="button" className="text-button" disabled={busy} onClick={()=>void setPrimaryImage(image.id)}>Définir principale</button>}
         <button type="button" className="text-button" disabled={busy} onClick={()=>void removeImage(image.id)}>Retirer</button>
       </div>)}</div>}
