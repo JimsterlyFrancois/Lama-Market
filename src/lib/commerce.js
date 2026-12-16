@@ -12,6 +12,15 @@ const fail = (message, status = 400) => {
   throw error;
 };
 const clean = (value, max = 500) => String(value ?? "").trim().slice(0, max);
+function safeHttpsImageMetadata(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.toString().slice(0, 2000);
+  } catch {
+    return null;
+  }
+}
 
 function readLiveLocation(value) {
   const latitude = Number(value?.latitude);
@@ -844,13 +853,15 @@ function safeOpenverseThumbnail(value) {
 }
 
 export const searchProductImages = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  await requireStoreStaff(data.token, ["catalog_editor"]);
   const query = clean(data.query, 160);
   if (query.length < 2) fail("Saisissez au moins deux caractères pour rechercher une image.");
+  const page = Math.max(1, Math.min(1000, Math.trunc(Number(data.page) || 1)));
+  const pageSize = 20;
   const url = new URL("https://api.openverse.org/v1/images/");
   url.searchParams.set("q", query);
-  url.searchParams.set("page", "1");
-  url.searchParams.set("page_size", "12");
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("page_size", String(pageSize));
   url.searchParams.set("license_type", "commercial,modification");
   url.searchParams.set("mature", "false");
   let response;
@@ -867,11 +878,12 @@ export const searchProductImages = createServerFn({ method: "GET" }).validator((
     licenseUrl: item.license_url || null, sourceUrl: item.foreign_landing_url || null,
     attribution: clean(item.attribution || "", 600), width: Number(item.width) || null, height: Number(item.height) || null,
   }));
-  return { results, total: Number(payload?.result_count) || results.length };
+  const total = Number(payload?.result_count) || results.length;
+  return { results, total, page, pageSize, hasMore: page * pageSize < total };
 });
 
 export const adminImportProductImage = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  await requireStoreStaff(data.token, ["catalog_editor"]);
   const imageId = clean(data.imageId, 50);
   if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
   const storage = await import("./storage.server");
@@ -969,7 +981,7 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
   const email = clean(data.email, 254).toLowerCase();
   const displayName = clean(data.displayName, 120);
   const role = clean(data.staffRole, 30);
-  if (!email || !displayName || !["manager","cashier","inventory","fulfillment"].includes(role)) fail("E-mail, nom et fonction valides requis.");
+  if (!email || !displayName || !["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("E-mail, nom et fonction valides requis.");
   const db = await getDb();
   const found = await db.query('select id from neon_auth."user" where lower(email)=lower($1) limit 1', [email]);
   if (!found.rowCount) fail("La personne doit d'abord créer son compte Lama Market.");
@@ -980,10 +992,143 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
 export const adminUpdateStaff = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const role = clean(data.staffRole, 30);
-  if (!["manager","cashier","inventory","fulfillment"].includes(role)) fail("Fonction invalide.");
+  if (!["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("Fonction invalide.");
   const result = await (await getDb()).query("update public.staff_members set staff_role=$2,is_active=$3,updated_at=now() where user_id=$1 returning user_id", [data.userId, role, data.isActive === true]);
   if (!result.rowCount) fail("Employé introuvable.");
   return { ok: true };
+});
+
+
+export const getCatalogPublicationWorkspace = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
+  const db = await getDb();
+  const [categories, drafts] = await Promise.all([
+    db.query("select slug,name from public.categories where is_active=true order by sort_order,name"),
+    db.query("select id,payload,created_at,updated_at from public.product_drafts where created_by=$1 order by updated_at desc limit 30", [staff.id]),
+  ]);
+  return { categories: categories.rows, drafts: drafts.rows };
+});
+
+export const saveCatalogProductDraft = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
+  const input = data.payload && typeof data.payload === "object" ? data.payload : {};
+  const payload = {
+    name: clean(input.name, 180),
+    category: clean(input.category, 80),
+    description: clean(input.description, 2000),
+    price: clean(input.price, 40),
+    oldPrice: clean(input.oldPrice, 40),
+    stock: clean(input.stock, 20),
+    lowStockThreshold: clean(input.lowStockThreshold, 20),
+    sku: clean(input.sku, 80),
+    imageUrl: clean(input.imageUrl, 2000),
+    imageKey: clean(input.imageKey, 1024),
+    imageAttribution: clean(input.imageAttribution, 600),
+    imageSourceUrl: clean(input.imageSourceUrl, 2000),
+    imageCreator: clean(input.imageCreator, 180),
+    imageLicense: clean(input.imageLicense, 80),
+    imageLicenseUrl: clean(input.imageLicenseUrl, 2000),
+  };
+  if (payload.imageKey && !payload.imageKey.startsWith("products/")) fail("Fichier image produit invalide.");
+  const db = await getDb();
+  const draftId = clean(data.draftId, 40);
+  if (draftId) {
+    if (!/^[0-9a-f-]{36}$/i.test(draftId)) fail("Brouillon invalide.");
+    const updated = await db.query(
+      "update public.product_drafts set payload=$3,updated_at=now() where id=$1 and created_by=$2 returning id",
+      [draftId, staff.id, payload],
+    );
+    if (!updated.rowCount) fail("Brouillon introuvable ou accès refusé.", 404);
+    return { id: updated.rows[0].id };
+  }
+  const inserted = await db.query(
+    "insert into public.product_drafts(created_by,payload) values($1,$2) returning id",
+    [staff.id, payload],
+  );
+  return { id: inserted.rows[0].id };
+});
+
+export const deleteCatalogProductDraft = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
+  const draftId = clean(data.draftId, 40);
+  if (!/^[0-9a-f-]{36}$/i.test(draftId)) fail("Brouillon invalide.");
+  const deleted = await (await getDb()).query(
+    "delete from public.product_drafts where id=$1 and created_by=$2 returning id",
+    [draftId, staff.id],
+  );
+  if (!deleted.rowCount) fail("Brouillon introuvable ou accès refusé.", 404);
+  return { ok: true };
+});
+
+export const publishCatalogProductDraft = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
+  const draftId = clean(data.draftId, 40);
+  if (!/^[0-9a-f-]{36}$/i.test(draftId)) fail("Brouillon invalide.");
+  const client = await (await getDb()).connect();
+  try {
+    await client.query("begin");
+    const found = await client.query(
+      "select payload from public.product_drafts where id=$1 and created_by=$2 for update",
+      [draftId, staff.id],
+    );
+    if (!found.rowCount) fail("Brouillon introuvable ou accès refusé.", 404);
+    const payload = found.rows[0].payload || {};
+    const name = clean(payload.name, 180);
+    const category = clean(payload.category, 80);
+    const price = Number(payload.price);
+    const stock = Number(payload.stock ?? 0);
+    const oldPrice = payload.oldPrice === "" || payload.oldPrice == null ? null : Number(payload.oldPrice);
+    if (!name || !category || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
+      fail("Nom, catégorie, prix et stock valides requis.");
+    }
+    if (oldPrice !== null && (!Number.isFinite(oldPrice) || oldPrice <= price)) {
+      fail("Le prix normal doit être supérieur au prix de vente.");
+    }
+    const imageKey = clean(payload.imageKey, 1024);
+    if (!imageKey.startsWith("products/")) fail("Importez une photo autorisée avant de publier.");
+    const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+    if (!endpoint) fail("Le stockage des photos produits n'est pas configuré.");
+    const imageUrl = endpoint + "/product-images/" + imageKey;
+    const categoryRow = await client.query(
+      "select slug from public.categories where slug=$1 and is_active=true",
+      [category],
+    );
+    if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
+    const discountEndsAt = payload.discountEndsAt ? new Date(payload.discountEndsAt) : null;
+    if (discountEndsAt && Number.isNaN(discountEndsAt.getTime())) fail("Date promotionnelle invalide.");
+    const inserted = await client.query(
+      "insert into public.products(name,description,category,price,old_price,discount_ends_at,stock,image_url,is_active,sku,low_stock_threshold,sort_order) values($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,0) returning id",
+      [
+        name, clean(payload.description, 2000) || null, category, price, oldPrice, discountEndsAt,
+        stock, imageUrl, clean(payload.sku, 80) || null, Math.max(0, Number(payload.lowStockThreshold) || 5),
+      ],
+    );
+    const productId = inserted.rows[0].id;
+    if (stock > 0) {
+      await client.query(
+        "insert into public.stock_movements(product_id,quantity_delta,movement_type,note,created_by) values($1,$2,'initial','Stock initial',$3)",
+        [productId, stock, staff.id],
+      );
+    }
+    const sourceUrl = safeHttpsImageMetadata(payload.imageSourceUrl);
+    const licenseUrl = safeHttpsImageMetadata(payload.imageLicenseUrl);
+    const attribution = clean(payload.imageAttribution, 600);
+    await client.query(
+      "insert into public.product_images(product_id,storage_key,alt_text,is_primary,source_url,creator_name,license,license_url) values($1,$2,$3,true,$4,$5,$6,$7)",
+      [
+        productId, imageKey, attribution ? name + ". " + attribution : name, sourceUrl,
+        clean(payload.imageCreator, 180) || null, clean(payload.imageLicense, 80) || null, licenseUrl,
+      ],
+    );
+    await client.query("delete from public.product_drafts where id=$1 and created_by=$2", [draftId, staff.id]);
+    await client.query("commit");
+    return { id: productId };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 export const staffUpdateOrderStatus = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
