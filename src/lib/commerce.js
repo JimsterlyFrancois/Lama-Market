@@ -341,8 +341,8 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).validator((da
 });
 
 export const adminCreateProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  const staff = await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
-  const canManageStock = ["admin", "manager"].includes(staff.staffRole);
+  const staff = await requireStoreStaff(data.token, ["admin", "product_publisher"]);
+  const canManageStock = staff.staffRole === "admin";
   const name = clean(data.name,180), category = clean(data.category,80), price = Number(data.price);
   const stock = canManageStock ? Math.max(0,Math.floor(Number(data.stock)||0)) : 0;
   if (!name || !category || !Number.isFinite(price) || price < 0) fail("Nom, catégorie et prix valides requis.");
@@ -835,7 +835,7 @@ export const saveStorefrontCover = createServerFn({ method: "POST" }).validator(
 
 
 export const getProductImageUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  await requireStoreStaff(data.token, ["admin", "product_publisher"]);
   const storage = await import("./storage.server");
   return storage.createProductUpload({ contentType: data.contentType, size: Number(data.size) });
 });
@@ -850,7 +850,7 @@ function safeOpenverseThumbnail(value) {
 }
 
 export const searchProductImages = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
-  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  await requireStoreStaff(data.token, ["admin", "product_publisher"]);
   const query = clean(data.query, 160);
   if (query.length < 2) fail("Saisissez au moins deux caractères pour rechercher une image.");
   const page = Math.min(1000, Math.max(1, Math.trunc(Number(data.page) || 1)));
@@ -879,7 +879,7 @@ export const searchProductImages = createServerFn({ method: "GET" }).validator((
 });
 
 export const adminImportProductImage = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  await requireStoreStaff(data.token, ["admin", "product_publisher"]);
   const imageId = clean(data.imageId, 50);
   if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
   const storage = await import("./storage.server");
@@ -888,8 +888,8 @@ export const adminImportProductImage = createServerFn({ method: "POST" }).valida
 
 
 export const adminUpdateProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  const staff = await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
-  const canManageStock = ["admin", "manager"].includes(staff.staffRole);
+  const staff = await requireStoreStaff(data.token, ["admin", "product_publisher"]);
+  const canManageStock = staff.staffRole === "admin";
   const name=clean(data.name,180), category=clean(data.category,80), price=Number(data.price);
   if(!name||!category||!Number.isFinite(price)||price<0) fail("Nom, catégorie et prix valides requis.");
   const db=await getDb();
@@ -968,7 +968,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
 });
 
 export const getStaffCatalog = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
-  await requireStoreStaff(data.token, ["admin", "manager", "product_publisher"]);
+  await requireStoreStaff(data.token, ["admin", "product_publisher"]);
   const db = await getDb();
   const [products, categories] = await Promise.all([
     db.query(`select p.id,p.name,p.description,p.category,c.name category_name,p.price,p.old_price,p.discount_ends_at,
@@ -1227,7 +1227,7 @@ export const adminArchiveCoupon=createServerFn({method:"POST"}).validator((data)
 });
 
 export const adminAddProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);
+  await requireStoreStaff(data.token,["admin","product_publisher"]);
   const key=clean(data.storageKey,1024);if(!key.startsWith("products/"))fail("Fichier image produit invalide.");
   const db=await getDb(),client=await db.connect();
   try{
@@ -1248,7 +1248,7 @@ export const adminAddProductImage=createServerFn({method:"POST"}).validator((dat
   }catch(e){await client.query("rollback");throw e;}finally{client.release();}
 });
 export const adminSetPrimaryProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);const db=await getDb(),client=await db.connect();
+  await requireStoreStaff(data.token,["admin","product_publisher"]);const db=await getDb(),client=await db.connect();
   try{
     await client.query("begin");
     const r=await client.query("select product_id,storage_key from public.product_images where id=$1 for update",[data.imageId]);if(!r.rowCount)fail("Image introuvable.");
@@ -1260,7 +1260,7 @@ export const adminSetPrimaryProductImage=createServerFn({method:"POST"}).validat
   }catch(e){await client.query("rollback");throw e;}finally{client.release();}
 });
 export const adminDeleteProductImage=createServerFn({method:"POST"}).validator((data)=>data).handler(async({data})=>{
-  await requireStoreStaff(data.token,["admin","manager","product_publisher"]);const db=await getDb(),client=await db.connect();
+  await requireStoreStaff(data.token,["admin","product_publisher"]);const db=await getDb(),client=await db.connect();
   try{
     await client.query("begin");
     const r=await client.query("select product_id,is_primary from public.product_images where id=$1 for update",[data.imageId]);if(!r.rowCount)fail("Image introuvable.");
