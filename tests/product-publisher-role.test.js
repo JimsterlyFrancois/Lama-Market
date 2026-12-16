@@ -18,12 +18,16 @@ test("publisher is restricted to product content and images",async()=>{
   const update=commerce.slice(commerce.indexOf("export const adminUpdateProduct"),commerce.indexOf("export const adminArchiveProduct"));
   const archive=commerce.slice(commerce.indexOf("export const adminArchiveProduct"),commerce.indexOf("export const markNotificationRead"));
   const stock=commerce.slice(commerce.indexOf("export const staffAdjustStock"),commerce.indexOf("export const adminGetProductStockHistory"));
+  const workspace=commerce.slice(commerce.indexOf("export const getStaffWorkspace"),commerce.indexOf("export const getStaffCatalog"));
   assert.match(create,/requireStoreStaff\(data\.token, \["admin", "product_publisher"\]\)/);
   assert.match(create,/const stock = canManageStock[\s\S]*: 0/);
   assert.match(update,/requireStoreStaff\(data\.token, \["admin", "product_publisher"\]\)/);
   assert.match(update,/low_stock_threshold=coalesce/);
   assert.match(archive,/requireRole\(data\.token, \["admin"\]\)/);
   assert.match(stock,/requireStoreStaff\(data\.token, \["admin","manager","inventory"\]\)/);
+  assert.match(workspace,/staff\.staffRole === "product_publisher"[\s\S]*select id,name,is_active/);
+  assert.match(workspace,/const canSeeOrders = \["admin","manager","cashier","fulfillment"\]\.includes/);
+  assert.match(workspace,/const canSeePayments = \["admin","manager","cashier"\]\.includes/);
   assert.match(commerce,/export const getStaffCatalog/);
 });
 
@@ -32,6 +36,8 @@ test("publisher workspace supports drafts, image import and image result paginat
   const commerce=await read("../src/lib/commerce.js");
   assert.match(panel,/Enregistrer comme brouillon/);
   assert.match(panel,/Publier le produit/);
+  assert.match(panel,/editingIsActive/);
+  assert.match(panel,/shouldPublish/);
   assert.match(panel,/searchProductImages/);
   assert.match(panel,/searchImages\(page\+1\)/);
   assert.match(panel,/adminImportProductImage/);
