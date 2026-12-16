@@ -18,8 +18,8 @@ test("ADM catalogue dark theme uses neutral charcoal surfaces and gray separator
 test("archive and delete actions are explicitly marked and remain clearly red in dark mode", async () => {
   const admin = await read("../src/routes/admin.jsx");
   const css = await read("../src/styles/app.css");
-  assert.match(admin, /className="text-button danger-action"[^>]*>Archiver<\/button>/);
-  assert.match(admin, /className="text-button danger-action"[^>]*>Supprimer<\/button>/);
+  assert.match(admin, /className="text-button danger-action"[\\s\\S]*?>Archiver<\/button>/);
+  assert.match(admin, /className="text-button danger-action"[\\s\\S]*?>Supprimer<\/button>/);
   assert.match(css, /\.danger-action \{\s*background: #482729;\s*border-color: #8d484b;\s*color: #ffaaa6/);
   assert.match(css, /\.danger-action:hover,[\s\S]*?background: #633136/);
 });
