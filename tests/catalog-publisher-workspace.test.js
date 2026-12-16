@@ -41,3 +41,20 @@ test("publisher workspace supports licensed image search, durable drafts, and pu
   assert.match(commerce, /const pageSize = 20/);
   assert.match(commerce, /hasMore/);
 });
+
+test("customer catalog exposes product-name alt text, not image attribution metadata", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const catalogStart = commerce.indexOf("export const getCatalog");
+  const catalogEnd = commerce.indexOf("export const getMyProfile", catalogStart);
+  assert.ok(catalogStart >= 0 && catalogEnd > catalogStart);
+  const publicCatalog = commerce.slice(catalogStart, catalogEnd);
+
+  assert.match(publicCatalog, /'altText',p\.name/);
+  assert.doesNotMatch(publicCatalog, /source_url|creator_name|license_url/);
+
+  const publishStart = commerce.indexOf("export const publishCatalogProductDraft");
+  const publishEnd = commerce.indexOf("export const staffUpdateOrderStatus", publishStart);
+  const publishApi = commerce.slice(publishStart, publishEnd);
+  assert.match(publishApi, /creator_name,license,license_url/);
+  assert.match(publishApi, /productId, imageKey, name, sourceUrl/);
+});
