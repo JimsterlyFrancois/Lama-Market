@@ -649,7 +649,7 @@ function AdminPage(){
       <div className="form-two">
        <label>Téléphone<input value={newStaff.phone} onChange={e=>setNewStaff({...newStaff,phone:e.target.value})}/></label>
        <label>Responsabilité<select value={newStaff.staffRole} onChange={e=>setNewStaff({...newStaff,staffRole:e.target.value})}>
-        <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option>
+        <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option><option value="product_publisher">Responsable des publications</option>
        </select></label>
       </div>
       <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
@@ -657,7 +657,7 @@ function AdminPage(){
      {staff.map(person=><div className="table-line" key={person.user_id}>
       <span><strong>{person.display_name}</strong><small>{person.email} · {person.phone||"Sans téléphone"}</small></span>
       <select value={person.staff_role} disabled={busy} onChange={e=>updateStaff(person,{staffRole:e.target.value})}>
-       <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option>
+       <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option><option value="product_publisher">Responsable des publications</option>
       </select>
       <button className="text-button" disabled={busy} onClick={()=>updateStaff(person,{isActive:!person.is_active})}>{person.is_active?"Désactiver":"Réactiver"}</button>
      </div>)}
