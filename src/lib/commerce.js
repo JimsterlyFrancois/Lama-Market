@@ -1289,6 +1289,27 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
   if (oldPrice !== null && (!Number.isFinite(oldPrice) || oldPrice <= price)) {
     fail("Le prix normal doit être supérieur au prix de vente.");
   }
+
+  let importedImage = null;
+  const imageId = clean(data.imageId, 50);
+  if (imageId) {
+    if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
+    const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+    if (!storageEndpoint) fail("Le stockage des photos produits n'est pas configuré.");
+    const storage = await import("./storage.server");
+    importedImage = await storage.importOpenverseProductImage({ imageId });
+    const storageKey = clean(importedImage.key, 1024);
+    if (!storageKey.startsWith("products/")) fail("Fichier image produit invalide.");
+  }
+
+  const imageKey = importedImage ? clean(importedImage.key, 1024) : null;
+  const sourceUrl = importedImage ? safeHttpsImageMetadata(importedImage.sourceUrl) : null;
+  const licenseUrl = importedImage ? safeHttpsImageMetadata(importedImage.licenseUrl) : null;
+  const creatorName = importedImage ? clean(importedImage.creatorName || importedImage.creator, 180) || null : null;
+  const license = importedImage ? clean(importedImage.license, 80) || null : null;
+  const storageEndpoint = importedImage ? process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "") : null;
+  const imageUrl = importedImage ? storageEndpoint + "/product-images/" + imageKey : null;
+
   const db = await getDb();
   const categoryRow = await db.query("select slug from public.categories where slug=$1 and is_active=true", [category]);
   if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
@@ -1296,80 +1317,44 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
   try {
     await client.query("begin");
     const updated = await client.query(
-      "update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7,updated_at=now() where id=$1 and deleted_at is null returning id",
-      [productId,name,description || null,category,price,oldPrice,data.isActive],
+      "update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7,image_url=coalesce($8,image_url),updated_at=now() where id=$1 and deleted_at is null returning id",
+      [productId,name,description || null,category,price,oldPrice,data.isActive,imageUrl],
     );
     if (!updated.rowCount) fail("Produit introuvable.");
-    await client.query(
-      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_updated','product',$2,$3)",
-      [staff.id,productId,{name,category,price,oldPrice,isActive:data.isActive}],
-    );
-    await client.query("commit");
-    return { ok: true };
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
-});
 
-
-export const catalogSetPrimaryProductImage = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
-  const productId = clean(data.productId, 36);
-  const storageKey = clean(data.storageKey, 1024);
-  if (!/^[0-9a-f-]{36}$/i.test(productId) || !storageKey.startsWith("products/")) {
-    fail("Produit ou photo importée invalide.");
-  }
-  const sourceUrl = safeHttpsImageMetadata(data.sourceUrl);
-  const licenseUrl = safeHttpsImageMetadata(data.licenseUrl);
-  if ((data.sourceUrl && !sourceUrl) || (data.licenseUrl && !licenseUrl)) {
-    fail("Les liens de provenance ou de licence doivent utiliser HTTPS.");
-  }
-  const creatorName = clean(data.creatorName, 180) || null;
-  const license = clean(data.license, 80) || null;
-  const db = await getDb();
-  const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
-  if (!endpoint) fail("Le stockage des photos produits n'est pas configuré.");
-  const client = await db.connect();
-  try {
-    await client.query("begin");
-    const product = await client.query(
-      "select id from public.products where id=$1 and deleted_at is null for update",
-      [productId],
-    );
-    if (!product.rowCount) fail("Produit introuvable.");
-    const primary = await client.query(
-      "select id from public.product_images where product_id=$1 and is_primary=true order by created_at desc limit 1 for update",
-      [productId],
-    );
-    if (primary.rowCount) {
-      await client.query(
-        "update public.product_images set storage_key=$2,alt_text=$3,source_url=$4,creator_name=$5,license=$6,license_url=$7 where id=$1",
-        [primary.rows[0].id,storageKey,clean(data.altText,180)||null,sourceUrl,creatorName,license,licenseUrl],
-      );
-    } else {
-      const count = await client.query(
-        "select count(*)::int count from public.product_images where product_id=$1",
+    if (importedImage) {
+      const primary = await client.query(
+        "select id from public.product_images where product_id=$1 and is_primary=true order by created_at desc limit 1 for update",
         [productId],
       );
-      if (count.rows[0].count >= 8) fail("La galerie contient déjà huit photos.");
+      if (primary.rowCount) {
+        await client.query(
+          "update public.product_images set storage_key=$2,alt_text=$3,source_url=$4,creator_name=$5,license=$6,license_url=$7 where id=$1",
+          [primary.rows[0].id,imageKey,name,sourceUrl,creatorName,license,licenseUrl],
+        );
+      } else {
+        const count = await client.query(
+          "select count(*)::int count from public.product_images where product_id=$1",
+          [productId],
+        );
+        if (count.rows[0].count >= 8) fail("La galerie contient déjà huit photos.");
+        await client.query(
+          "insert into public.product_images(product_id,storage_key,alt_text,is_primary,sort_order,source_url,creator_name,license,license_url) values($1,$2,$3,true,0,$4,$5,$6,$7)",
+          [productId,imageKey,name,sourceUrl,creatorName,license,licenseUrl],
+        );
+      }
       await client.query(
-        "insert into public.product_images(product_id,storage_key,alt_text,is_primary,sort_order,source_url,creator_name,license,license_url) values($1,$2,$3,true,0,$4,$5,$6,$7)",
-        [productId,storageKey,clean(data.altText,180)||null,sourceUrl,creatorName,license,licenseUrl],
+        "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_image_updated','product',$2,$3)",
+        [staff.id,productId,{storageKey:imageKey,creatorName,license,sourceUrl,licenseUrl}],
       );
     }
+
     await client.query(
-      "update public.products set image_url=$2,updated_at=now() where id=$1",
-      [productId,endpoint+"/product-images/"+storageKey],
-    );
-    await client.query(
-      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_image_updated','product',$2,$3)",
-      [staff.id,productId,{storageKey,creatorName,license,sourceUrl,licenseUrl}],
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_updated','product',$2,$3)",
+      [staff.id,productId,{name,category,price,oldPrice,isActive:data.isActive,imageChanged:Boolean(importedImage)}],
     );
     await client.query("commit");
-    return { ok: true };
+    return { ok: true, imageUpdated: Boolean(importedImage) };
   } catch (error) {
     await client.query("rollback");
     throw error;
