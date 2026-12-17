@@ -45,6 +45,8 @@ export default function InventoryWorkspace({
   const [activeTab, setActiveTab] = useState("overview");
   const [thresholdValues, setThresholdValues] = useState({});
   const [savingThresholdFor, setSavingThresholdFor] = useState("");
+  const [thresholdNotice, setThresholdNotice] = useState("");
+  const [thresholdNoticeError, setThresholdNoticeError] = useState(false);
   const [search, setSearch] = useState("");
   const [productFilter, setProductFilter] = useState("all");
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || "");
@@ -104,13 +106,22 @@ export default function InventoryWorkspace({
     const raw = thresholdValues[product.id] ?? String(product.low_stock_threshold ?? 0);
     const value = Number(raw);
     if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) {
-      setMovementError("Le seuil doit être un nombre entier positif ou nul.");
+      setThresholdNotice("Le seuil doit être un nombre entier positif ou nul.");
+      setThresholdNoticeError(true);
       return;
     }
     setSavingThresholdFor(product.id);
+    setThresholdNotice("");
+    setThresholdNoticeError(false);
     try {
       const saved = await onSaveThreshold?.(product.id, value);
-      if (saved) setMovementError("");
+      if (saved) {
+        setThresholdValues(current => ({ ...current, [product.id]: String(value) }));
+        setThresholdNotice("Seuil d'alerte enregistré.");
+      } else {
+        setThresholdNotice("Le seuil n'a pas été enregistré. Vérifiez le message général puis réessayez.");
+        setThresholdNoticeError(true);
+      }
     } finally {
       setSavingThresholdFor("");
     }
@@ -257,6 +268,7 @@ export default function InventoryWorkspace({
                 <label>Rechercher un produit<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nom ou référence SKU" /></label>
                 <label>Afficher<select value={productFilter} onChange={event => setProductFilter(event.target.value)}><option value="all">Tous les produits</option><option value="active">Actifs</option><option value="inactive">Désactivés</option></select></label>
               </div>
+              {thresholdNotice && <p className={thresholdNoticeError ? "inventory-error-note" : "inventory-success-note"} role={thresholdNoticeError ? "alert" : "status"}>{thresholdNotice}</p>}
               <div className="inventory-product-list">
                 {visibleProducts.map(product => {
                   const state = stockState(product);
