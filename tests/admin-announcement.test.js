@@ -72,7 +72,7 @@ test("the homepage rotates active announcements in a compact floating chip and r
   assert.match(home, /document\.hidden/);
   assert.match(home, /Afficher l’annonce suivante/);
   assert.match(detail, /settings\.announcements/);
-  assert.match(detail, /announcements\.map/);
+  assert.match(detail, /displayedAnnouncements\.map/);
   assert.match(css, /\.store-announcement-float/);
   assert.match(css, /\.store-announcement-next/);
   assert.match(css, /@media \(max-width: 640px\)/);
