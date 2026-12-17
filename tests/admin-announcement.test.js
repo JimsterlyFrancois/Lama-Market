@@ -80,3 +80,30 @@ test("the homepage rotates active announcements in a compact floating chip and r
   assert.match(root, /global-theme-toggle/);
   assert.match(css, /\.announcement-detail-list/);
 });
+
+
+test("product purchase buttons share a baseline and descriptions cannot stretch cards unevenly", async () => {
+  const home = await read("../src/routes/index.jsx");
+  const css = await read("../src/styles/app.css");
+
+  assert.match(home, /search=\{\{ id: currentAnnouncement\.id \}\}/);
+  assert.match(css, /\.product-grid\s*\{[^}]*align-items:\s*stretch/s);
+  assert.match(css, /\.product-card\s*\{[^}]*display:\s*flex/s);
+  assert.match(css, /\.product-info\s*\{[^}]*flex-direction:\s*column/s);
+  assert.match(css, /\.product-bottom\s*\{[^}]*margin-top:\s*auto/s);
+  assert.match(css, /\.add-cart-button\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /-webkit-line-clamp:\s*2/);
+});
+
+test("announcement teaser opens the tapped announcement while unselected announcements remain available", async () => {
+  const home = await read("../src/routes/index.jsx");
+  const detail = await read("../src/routes/annonce.jsx");
+
+  assert.match(home, /search=\{\{ id: currentAnnouncement\.id \}\}/);
+  assert.doesNotMatch(home, /onMouseEnter=\{\(\) => setAnnouncementPaused\(true\)\}/);
+  assert.match(detail, /validateSearch/);
+  assert.match(detail, /Route\.useSearch\(\)/);
+  assert.match(detail, /selectedAnnouncementId/);
+  assert.match(detail, /\[selectedAnnouncement, \.\.\.announcements\.filter/);
+  assert.match(detail, /displayedAnnouncements\.map/);
+});
