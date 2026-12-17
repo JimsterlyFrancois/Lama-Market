@@ -1429,3 +1429,62 @@ html[data-theme="dark"] .announcement-detail-item {
     flex: 1;
   }
 }
+
+
+/* Align every product card and keep its purchase action on a shared baseline. */
+.product-grid {
+  align-items: stretch;
+}
+.product-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.product-image-wrap {
+  flex: 0 0 210px;
+}
+.product-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.product-description {
+  display: -webkit-box;
+  overflow: hidden;
+  max-height: 3.2em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.product-bottom {
+  min-height: 44px;
+  margin-top: auto;
+  align-items: center;
+}
+.product-bottom > div {
+  display: flex;
+  min-height: 38px;
+  flex-direction: column;
+  justify-content: center;
+}
+.add-cart-button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 900px) {
+  .product-image-wrap { flex-basis: 190px; }
+}
+@media (max-width: 680px) {
+  .product-image-wrap { flex-basis: 132px; }
+}
+
+/* Auto-rotation is the default; the manual control remains for reduced-motion users. */
+.store-announcement-next {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .store-announcement-next { display: grid; }
+}
