@@ -1,0 +1,41 @@
+.cashier-workspace{min-width:0}
+.cashier-heading{align-items:flex-start}
+.cashier-heading>div{min-width:0}
+.cashier-heading p{max-width:720px}
+.cashier-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin:14px 0 10px}
+.cashier-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:9px 14px;border:1px solid var(--border,#dfe7dc);border-radius:10px;background:var(--surface,#fff);color:var(--text,#294333);font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer}
+.cashier-tabs button.is-active{border-color:#6f9854;background:#edf4e8;color:#244b32}
+.cashier-tabs button span{display:grid;min-width:20px;height:20px;place-items:center;padding:0 5px;border-radius:99px;background:#f4e5d9;color:#8a432a;font-size:10px}
+.cashier-notice,.cashier-warning{padding:11px 13px;border:1px solid var(--border,#dfe7dc);border-radius:10px;font-size:12px}
+.cashier-notice{background:#edf5e9;color:#2d5a37}
+.cashier-warning{background:#fff4e8;color:#81501d}
+.cashier-overview{display:grid;gap:14px}
+.cashier-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cashier-metrics article{display:grid;gap:6px;padding:15px;border:1px solid var(--border,#dfe7dc);border-radius:12px;background:var(--surface,#fff)}
+.cashier-metrics small,.cashier-metrics span{color:var(--muted,#71816f);font-size:11px}
+.cashier-metrics strong{font-size:25px;color:var(--text,#243a2c);font-variant-numeric:tabular-nums}
+.cashier-work-hints{display:grid;gap:10px;padding:16px;border:1px solid var(--border,#dfe7dc);border-radius:12px;background:var(--surface,#fff)}
+.cashier-work-hints h3{margin:0;color:var(--text,#243a2c);font-size:14px}
+.cashier-work-hints p{margin:0;color:var(--muted,#71816f);font-size:12px;line-height:1.55}
+.cashier-work-hints .account-submit{justify-self:start;min-height:40px}
+.cashier-payment-list{display:grid;gap:10px}
+.cashier-search{display:grid;gap:6px;max-width:460px;color:var(--muted,#71816f);font-size:11px;font-weight:700}
+.cashier-search input{width:100%;min-height:40px;padding:9px 11px;border:1px solid var(--border,#dfe7dc);border-radius:9px;background:var(--surface,#fff);color:var(--text,#294333);font:inherit;font-size:12px}
+.cashier-payment-card{display:grid;gap:10px;padding:14px;border:1px solid var(--border,#dfe7dc);border-radius:12px;background:var(--surface,#fff)}
+.cashier-payment-main{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cashier-payment-main>div{display:grid;gap:4px;min-width:0}
+.cashier-payment-main strong{color:var(--text,#294333);font-size:13px;overflow-wrap:anywhere}
+.cashier-payment-main small{color:var(--muted,#71816f);font-size:10px}
+.cashier-payment-main .cashier-amount{font-size:16px;white-space:nowrap}
+.cashier-payment-meta{display:flex;flex-wrap:wrap;gap:7px 14px;color:var(--muted,#71816f);font-size:10px}
+.cashier-collect{min-height:40px;justify-self:start}
+.cashier-readonly{color:var(--muted,#71816f);font-size:10px}
+.cashier-empty{padding:20px;text-align:center;color:var(--muted,#71816f);font-size:12px}
+html[data-theme="dark"] .cashier-tabs button,html[data-theme="dark"] .cashier-metrics article,html[data-theme="dark"] .cashier-work-hints,html[data-theme="dark"] .cashier-payment-card{border-color:#3e5144;background:#1a2720;color:#e5eee7}
+html[data-theme="dark"] .cashier-tabs button.is-active{border-color:#78975e;background:#263a2c;color:#e5eee7}
+html[data-theme="dark"] .cashier-metrics strong,html[data-theme="dark"] .cashier-work-hints h3,html[data-theme="dark"] .cashier-payment-main strong{color:#e5eee7}
+html[data-theme="dark"] .cashier-search input{border-color:#48584c;background:#151e18;color:#e5eee7}
+html[data-theme="dark"] .cashier-notice{border-color:#395541;background:#1d3324;color:#cce6c6}
+html[data-theme="dark"] .cashier-warning{border-color:#70433e;background:#382421;color:#ffd0cb}
+@media(max-width:760px){.cashier-metrics{grid-template-columns:1fr 1fr}.cashier-metrics article:last-child{grid-column:1/-1}}
+@media(max-width:560px){.cashier-heading{flex-direction:column}.cashier-metrics{grid-template-columns:1fr 1fr}.cashier-payment-main{flex-direction:column}.cashier-payment-main .cashier-amount{font-size:15px}.cashier-collect{width:100%}}

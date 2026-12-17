@@ -1084,19 +1084,22 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   const canSeeOrders = ["admin","manager","cashier","fulfillment"].includes(staff.staffRole);
   const canSeePayments = ["admin","manager","cashier"].includes(staff.staffRole);
   const canSeeProducts = ["admin","manager","inventory"].includes(staff.staffRole);
+  const canPrepareOrders = ["admin","manager","fulfillment"].includes(staff.staffRole);
   const capabilities = {
     orders: canSeeOrders,
-    orderPreparation: ["admin","manager","fulfillment"].includes(staff.staffRole),
+    orderPreparation: canPrepareOrders,
     payments: canSeePayments,
     inventory: canSeeProducts,
     catalog: staff.staffRole === "catalog_editor",
     teamManagement: staff.staffRole === "admin",
   };
+  const orderDetails = canPrepareOrders ? ",o.address_snapshot,o.customer_note" : "";
 
   const requests = [
-    ["orders", canSeeOrders ? () => db.query("select o.id,o.order_number,o.status,o.payment_status,o.delivery_status,o.total,o.created_at,coalesce(json_agg(json_build_object('name',oi.product_name,'quantity',oi.quantity)) filter(where oi.id is not null),'[]') items from public.orders o left join public.order_items oi on oi.order_id=o.id where o.status not in ('completed','cancelled') group by o.id order by o.created_at asc limit 40").then(result => result.rows) : null],
+    ["orders", canSeeOrders ? () => db.query("select o.id,o.order_number,o.status,o.payment_status,o.delivery_status,o.total,o.created_at,coalesce(json_agg(json_build_object('name',oi.product_name,'quantity',oi.quantity)) filter(where oi.id is not null),'[]') items" + orderDetails + " from public.orders o left join public.order_items oi on oi.order_id=o.id where o.status not in ('completed','cancelled') group by o.id order by o.created_at asc limit 40").then(result => result.rows) : null],
     ["products", canSeeProducts ? () => db.query("select id,name,sku,stock,low_stock_threshold,is_active from public.products where deleted_at is null order by name limit 150").then(result => result.rows) : null],
-    ["payments", canSeePayments ? () => db.query("select p.id,p.method,p.amount,p.status,p.external_reference,p.created_at,o.order_number from public.payments p join public.orders o on o.id=p.order_id order by p.created_at desc limit 30").then(result => result.rows) : null],
+    ["payments", canSeePayments ? () => db.query("select p.id,p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at,p.created_at,o.order_number,o.payment_status,o.status order_status,o.delivery_status from public.payments p join public.orders o on o.id=p.order_id order by coalesce(p.paid_at,p.created_at) desc limit 100").then(result => result.rows) : null],
+    ["cashQueue", canSeePayments ? () => db.query("select p.id,p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at,p.created_at,o.order_number,o.payment_status,o.status order_status,o.delivery_status from public.payments p join public.orders o on o.id=p.order_id where p.method='cash_on_delivery' and p.status='pending' and o.payment_status='cash_due' and o.status not in ('completed','cancelled') and o.delivery_status in ('unassigned','assigned','preparing') order by p.created_at asc").then(result => result.rows) : null],
     ["profile", () => db.query('select display_name,staff_role,phone from public.staff_members where user_id=$1', [staff.id]).then(result => result.rows[0] || null)],
   ];
 
@@ -1117,6 +1120,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
     orders: sections.orders.value,
     products: sections.products.value,
     payments: sections.payments.value,
+    cashQueue: sections.cashQueue.value,
     sectionErrors: results.filter(result => result.failed).map(result => result.key),
   };
 });
@@ -1264,11 +1268,141 @@ export const adminRemoveStaff = createServerFn({ method: "POST" }).validator((da
 export const getCatalogPublicationWorkspace = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
   const db = await getDb();
-  const [categories, drafts] = await Promise.all([
+  const pageValue = Math.trunc(Number(data.page) || 1);
+  const page = Math.max(1, Math.min(100000, pageValue));
+  const pageSize = 30;
+  const query = clean(data.query, 120);
+  const status = ["active","inactive"].includes(data.status) ? data.status : "all";
+  const conditions = ["deleted_at is null"];
+  const params = [];
+  if (query) {
+    params.push("%" + query + "%");
+    conditions.push("(name ilike $" + params.length + " or category ilike $" + params.length + ")");
+  }
+  if (status !== "all") {
+    params.push(status === "active");
+    conditions.push("is_active=$" + params.length);
+  }
+  const where = conditions.join(" and ");
+  const [categories, drafts, productCount, products] = await Promise.all([
     db.query("select slug,name from public.categories where is_active=true order by sort_order,name"),
     db.query("select id,payload,created_at,updated_at from public.product_drafts where created_by=$1 order by updated_at desc limit 30", [staff.id]),
+    db.query("select count(*)::int total from public.products where " + where, params),
+    db.query(
+      "select id,name,description,category,price,old_price,is_active,image_url,updated_at from public.products where " + where +
+      " order by updated_at desc,name limit $" + (params.length + 1) + " offset $" + (params.length + 2),
+      [...params,pageSize,(page - 1) * pageSize],
+    ),
   ]);
-  return { categories: categories.rows, drafts: drafts.rows };
+  return {
+    categories: categories.rows,
+    drafts: drafts.rows,
+    products: products.rows,
+    productsTotal: Number(productCount.rows[0]?.total || 0),
+    productsPage: page,
+    productsPageSize: pageSize,
+  };
+});
+
+export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
+  const productId = clean(data.productId, 36);
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) fail("Produit invalide.");
+  const name = clean(data.name, 180);
+  const category = clean(data.category, 80);
+  const description = clean(data.description, 2000);
+  const price = Number(data.price);
+  const oldPrice = data.oldPrice === "" || data.oldPrice == null ? null : Number(data.oldPrice);
+  if (!name || !category || !Number.isFinite(price) || price < 0 || typeof data.isActive !== "boolean") {
+    fail("Nom, catégorie, prix et statut de publication valides requis.");
+  }
+  if (oldPrice !== null && (!Number.isFinite(oldPrice) || oldPrice <= price)) {
+    fail("Le prix normal doit être supérieur au prix de vente.");
+  }
+
+  const db = await getDb();
+  const categoryRow = await db.query("select slug from public.categories where slug=$1 and is_active=true", [category]);
+  if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
+  const existingProduct = await db.query(
+    "select id from public.products where id=$1 and deleted_at is null",
+    [productId],
+  );
+  if (!existingProduct.rowCount) fail("Produit introuvable.");
+
+  let importedImage = null;
+  const imageId = clean(data.imageId, 50);
+  const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+  if (imageId) {
+    if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
+    if (!storageEndpoint) fail("Le stockage des photos produits n'est pas configuré.");
+    const slots = await db.query(
+      "select count(*)::int count,coalesce(bool_or(is_primary),false) has_primary from public.product_images where product_id=$1",
+      [productId],
+    );
+    if (!slots.rows[0].has_primary && slots.rows[0].count >= 8) {
+      fail("La galerie contient déjà huit photos.");
+    }
+    const storage = await import("./storage.server");
+    importedImage = await storage.importOpenverseProductImage({ imageId });
+    const storageKey = clean(importedImage.key, 1024);
+    if (!storageKey.startsWith("products/")) fail("Fichier image produit invalide.");
+  }
+
+  const imageKey = importedImage ? clean(importedImage.key, 1024) : null;
+  const sourceUrl = importedImage ? safeHttpsImageMetadata(importedImage.sourceUrl) : null;
+  const licenseUrl = importedImage ? safeHttpsImageMetadata(importedImage.licenseUrl) : null;
+  const creatorName = importedImage ? clean(importedImage.creatorName || importedImage.creator, 180) || null : null;
+  const license = importedImage ? clean(importedImage.license, 80) || null : null;
+  const imageUrl = importedImage ? storageEndpoint + "/product-images/" + imageKey : null;
+
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const updated = await client.query(
+      "update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7,image_url=coalesce($8,image_url),updated_at=now() where id=$1 and deleted_at is null returning id",
+      [productId,name,description || null,category,price,oldPrice,data.isActive,imageUrl],
+    );
+    if (!updated.rowCount) fail("Produit introuvable.");
+
+    if (importedImage) {
+      const primary = await client.query(
+        "select id from public.product_images where product_id=$1 and is_primary=true order by created_at desc limit 1 for update",
+        [productId],
+      );
+      if (primary.rowCount) {
+        await client.query(
+          "update public.product_images set storage_key=$2,alt_text=$3,source_url=$4,creator_name=$5,license=$6,license_url=$7 where id=$1",
+          [primary.rows[0].id,imageKey,name,sourceUrl,creatorName,license,licenseUrl],
+        );
+      } else {
+        const count = await client.query(
+          "select count(*)::int count from public.product_images where product_id=$1",
+          [productId],
+        );
+        if (count.rows[0].count >= 8) fail("La galerie contient déjà huit photos.");
+        await client.query(
+          "insert into public.product_images(product_id,storage_key,alt_text,is_primary,sort_order,source_url,creator_name,license,license_url) values($1,$2,$3,true,0,$4,$5,$6,$7)",
+          [productId,imageKey,name,sourceUrl,creatorName,license,licenseUrl],
+        );
+      }
+      await client.query(
+        "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_image_updated','product',$2,$3)",
+        [staff.id,productId,{storageKey:imageKey,creatorName,license,sourceUrl,licenseUrl}],
+      );
+    }
+
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'catalog_product_updated','product',$2,$3)",
+      [staff.id,productId,{name,category,price,oldPrice,isActive:data.isActive,imageChanged:Boolean(importedImage)}],
+    );
+    await client.query("commit");
+    return { ok: true, imageUpdated: Boolean(importedImage) };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 export const saveCatalogProductDraft = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
@@ -1338,7 +1472,7 @@ export const publishCatalogProductDraft = createServerFn({ method: "POST" }).val
     const name = clean(payload.name, 180);
     const category = clean(payload.category, 80);
     const price = Number(payload.price);
-    const stock = Number(payload.stock ?? 0);
+    const stock = 0;
     const oldPrice = payload.oldPrice === "" || payload.oldPrice == null ? null : Number(payload.oldPrice);
     if (!name || !category || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) {
       fail("Nom, catégorie, prix et stock valides requis.");
@@ -1362,7 +1496,7 @@ export const publishCatalogProductDraft = createServerFn({ method: "POST" }).val
       "insert into public.products(name,description,category,price,old_price,discount_ends_at,stock,image_url,is_active,sku,low_stock_threshold,sort_order) values($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,0) returning id",
       [
         name, clean(payload.description, 2000) || null, category, price, oldPrice, discountEndsAt,
-        stock, imageUrl, clean(payload.sku, 80) || null, Math.max(0, Number(payload.lowStockThreshold) || 5),
+        stock, imageUrl, clean(payload.sku, 80) || null, 5,
       ],
     );
     const productId = inserted.rows[0].id;
@@ -1445,6 +1579,81 @@ export const staffAdjustStock = createServerFn({ method: "POST" }).validator((da
     await client.query("commit");
     return { stock: updated.rows[0].stock };
   } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
+});
+
+export const staffUpdateStockThreshold = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["admin","manager","inventory"]);
+  const productId = clean(data.productId, 36);
+  const threshold = Number(data.threshold);
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) fail("Produit invalide.");
+  if (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 1000000) {
+    fail("Le seuil doit être un nombre entier positif ou nul.");
+  }
+  const db = await getDb();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const updated = await client.query(
+      "update public.products set low_stock_threshold=$2,updated_at=now() where id=$1 and deleted_at is null returning id,low_stock_threshold",
+      [productId,threshold],
+    );
+    if (!updated.rowCount) fail("Produit introuvable.");
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'stock_alert_threshold_updated','product',$2,$3)",
+      [staff.id,productId,{lowStockThreshold:threshold}],
+    );
+    await client.query("commit");
+    return { productId, threshold: updated.rows[0].low_stock_threshold };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+export const staffCollectCashPayment = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const staff = await requireStoreStaff(data.token, ["admin","manager","cashier"]);
+  const paymentId = clean(data.paymentId, 36);
+  if (!/^[0-9a-f-]{36}$/i.test(paymentId)) fail("Paiement invalide.");
+  const db = await getDb();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const found = await client.query(
+      "select p.id,p.order_id,p.method,p.amount,p.status,o.order_number,o.payment_status,o.status order_status,o.delivery_status " +
+      "from public.payments p join public.orders o on o.id=p.order_id where p.id=$1 for update of p,o",
+      [paymentId],
+    );
+    if (!found.rowCount) fail("Paiement introuvable.");
+    const payment = found.rows[0];
+    if (payment.method !== "cash_on_delivery" || payment.status !== "pending" || payment.payment_status !== "cash_due") {
+      fail("Ce paiement n'est pas un encaissement en espèces à traiter.");
+    }
+    if (["completed","cancelled"].includes(payment.order_status) ||
+        !["unassigned","assigned","preparing"].includes(payment.delivery_status)) {
+      fail("Cette commande n'est plus dans le circuit d'encaissement de la boutique.");
+    }
+    await client.query(
+      "update public.payments set status='cash_collected',paid_at=now(),updated_at=now() where id=$1",
+      [payment.id],
+    );
+    await client.query(
+      "update public.orders set payment_status='cash_collected',updated_at=now() where id=$1",
+      [payment.order_id],
+    );
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'cash_payment_collected','payment',$2,$3)",
+      [staff.id,payment.id,{orderId:payment.order_id,orderNumber:payment.order_number,amount:payment.amount,method:payment.method}],
+    );
+    await client.query("commit");
+    return { ok: true, paymentId: payment.id, orderNumber: payment.order_number, amount: payment.amount };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 

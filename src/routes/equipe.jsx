@@ -6,9 +6,10 @@ import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import CatalogWorkspace from "../components/staff/CatalogWorkspace";
 import InventoryWorkspace from "../components/staff/InventoryWorkspace";
+import CashierWorkspace from "../components/staff/CashierWorkspace";
 import {
   getStaffWorkspace, getMyAccessContext,
-  staffUpdateOrderStatus, staffAdjustStock,
+  staffUpdateOrderStatus, staffAdjustStock, staffUpdateStockThreshold, staffCollectCashPayment,
 } from "../lib/commerce";
 
 export const Route = createFileRoute("/equipe")({ component: StaffPage });
@@ -42,6 +43,7 @@ function StaffPage() {
   const loadRequestRef = useRef(null);
   const loadQueuedRef = useRef(false);
   const [orderSearch, setOrderSearch] = useState("");
+  const [orderNotes, setOrderNotes] = useState({});
 
   async function load() {
     if (loadRequestRef.current) {
@@ -121,8 +123,8 @@ function StaffPage() {
       const token = await getAccessToken();
       await fn({ data: { token, ...payload } });
       const refreshed = await load();
-      if (refreshed) setNotice("Mise à jour enregistrée.");
-      return refreshed;
+      setNotice(refreshed ? "Mise à jour enregistrée." : "Opération enregistrée. L’actualisation est temporairement indisponible ; réessayez.");
+      return true;
     } catch (error) {
       setNotice(error.message || "Opération impossible.");
       return false;
@@ -141,6 +143,12 @@ function StaffPage() {
     return String(order.order_number || "").toLowerCase().includes(query) ||
       (order.items || []).some(item => String(item.name || "").toLowerCase().includes(query));
   });
+  async function advanceOrder(orderId, status) {
+    const note = String(orderNotes[orderId] || "").trim();
+    const saved = await act(staffUpdateOrderStatus, { orderId, status, note });
+    if (saved) setOrderNotes(current => ({ ...current, [orderId]: "" }));
+  }
+
   const orderStages = canAdvanceOrders
     ? [
         { status: "confirmed", title: "À préparer", description: "Commandes reçues", action: "Commencer la préparation", next: "preparing", doneLabel: "En attente de préparation" },
@@ -165,7 +173,7 @@ function StaffPage() {
           <p>{roleLabels[role] || "Espace réservé au personnel"} · Les tâches affichées dépendent de vos autorisations.</p>
         </div>
         {notice && <div className="form-message admin-notice" role="status"><span>{notice}</span>{loadWarning && <button type="button" className="text-button" onClick={() => void load()}>Réessayer</button>}</div>}
-        {workspace && role !== "catalog_editor" && <StaffNav access={{level: role}} />}
+        {workspace && <StaffNav access={{level: role}} />}
         {workspace && <>
           {role !== "catalog_editor" && <div className="admin-stat-grid">
             {canHandleOrders && <Stat label="Commandes actives" value={workspace.sectionErrors?.includes("orders") ? "—" : workspace.orders.length} />}
@@ -224,10 +232,20 @@ function StaffPage() {
                               <span>Paiement : {statusLabels[order.payment_status] || order.payment_status}</span>
                               <span>Livraison : {statusLabels[order.delivery_status] || order.delivery_status}</span>
                             </div>
+                            {canAdvanceOrders && order.address_snapshot && <div className="staff-order-operational-info">
+                              <strong>Préparation et remise</strong>
+                              <span>{[order.address_snapshot.recipientName, order.address_snapshot.phone].filter(Boolean).join(" · ")}</span>
+                              <span>{[order.address_snapshot.addressLine, order.address_snapshot.area, order.address_snapshot.city].filter(Boolean).join(" · ")}</span>
+                              {order.address_snapshot.instructions && <small>Consigne : {order.address_snapshot.instructions}</small>}
+                              {order.customer_note && <small>Note du client : {order.customer_note}</small>}
+                            </div>}
+                            {stage.next && canAdvanceOrders && <label className="staff-order-internal-note">Note interne pour l’historique
+                              <textarea rows={2} maxLength={300} value={orderNotes[order.id] || ""} onChange={event => setOrderNotes(current => ({ ...current, [order.id]: event.target.value }))} placeholder="Ex. article vérifié, colis complet..." />
+                            </label>}
                             <div className="staff-order-board-card-bottom">
                               <strong>{Number(order.total).toLocaleString("fr-HT")} HTG</strong>
                               {stage.next && canAdvanceOrders
-                                ? <button className="account-submit staff-action" disabled={busy} onClick={() => act(staffUpdateOrderStatus, { orderId: order.id, status: stage.next })}>{stage.action}</button>
+                                ? <button className="account-submit staff-action" disabled={busy} onClick={() => advanceOrder(order.id, stage.next)}>{stage.action}</button>
                                 : <span className="staff-done">{stage.doneLabel || "Suivi de commande"}</span>}
                             </div>
                           </article>
@@ -243,29 +261,25 @@ function StaffPage() {
             {!workspace.sectionErrors?.includes("orders") && !workspace.orders.length && <p className="muted-note">Aucune commande active pour le moment.</p>}
           </section>}
 
-          {canHandleStock && (role === "inventory" ? (
-            <InventoryWorkspace
-              products={workspace.products}
-              unavailable={workspace.sectionErrors?.includes("products")}
-              busy={busy}
-              onRefresh={load}
-              onAdjust={(productId, delta, note) => act(staffAdjustStock, { productId, delta, note })}
-            />
-          ) : (
-            <section id="staff-stock" className="commerce-panel staff-section">
-              <div className="staff-section-heading"><div><span className="section-kicker">INVENTAIRE</span><h2>Suivi des produits</h2></div><span className="staff-count">{workspace.products.length}</span></div>
-              <div className="staff-stock-list">
-                {workspace.products.map(product => <div className="staff-stock-row" key={product.id}>
-                  <div className="staff-stock-info"><strong>{product.name}</strong><small>{product.sku || "Sans référence"}</small></div>
-                  <span className={product.stock <= product.low_stock_threshold ? "staff-stock-low" : "staff-stock-ok"}>{product.stock} en stock</span>
-                  <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("Variation du stock (ex. 8 pour ajouter, -2 pour retirer)"); if (value !== null && value.trim() && Number.isInteger(Number(value)) && Number(value) !== 0) act(staffAdjustStock, { productId: product.id, delta: Number(value), note: "Mouvement saisi depuis l'espace équipe" }); }}>Ajuster</button>
-                </div>)}
-                {workspace.sectionErrors?.includes("products") && <p className="muted-note">La liste des produits et du stock est temporairement indisponible. Réessayez l’actualisation.</p>}
-              </div>
-            </section>
-          ))}
+          {canHandleStock && <InventoryWorkspace
+            products={workspace.products}
+            unavailable={workspace.sectionErrors?.includes("products")}
+            busy={busy}
+            onRefresh={load}
+            onAdjust={(productId, delta, note) => act(staffAdjustStock, { productId, delta, note })}
+            onSaveThreshold={(productId, threshold) => act(staffUpdateStockThreshold, { productId, threshold })}
+          />}
 
-          {canSeePayments && <section id="staff-payments" className="commerce-panel staff-section">
+          {(role === "cashier" || role === "manager") && <CashierWorkspace
+            payments={workspace.payments}
+            cashQueue={workspace.cashQueue}
+            unavailable={workspace.sectionErrors?.includes("payments") || workspace.sectionErrors?.includes("cashQueue")}
+            busy={busy}
+            onRefresh={load}
+            onCollect={paymentId => act(staffCollectCashPayment, { paymentId })}
+          />}
+
+          {canSeePayments && role !== "cashier" && role !== "manager" && <section id="staff-payments" className="commerce-panel staff-section">
             <div className="staff-section-heading"><div><span className="section-kicker">SUIVI FINANCIER</span><h2>Derniers paiements</h2></div></div>
             <div className="staff-payment-list">
               {workspace.payments.map(payment => <div className="staff-payment-row" key={payment.id}>

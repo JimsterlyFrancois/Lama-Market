@@ -43,6 +43,8 @@ test("staff workspace keeps independent orders, stock and payment sections avail
   assert.match(workspace, /orders: sections\.orders\.value/);
   assert.match(workspace, /products: sections\.products\.value/);
   assert.match(workspace, /payments: sections\.payments\.value/);
+  assert.ok(workspace.includes("cashQueue: sections.cashQueue.value"));
+  assert.ok(workspace.includes('["cashQueue", canSeePayments ?'));
 });
 
 
@@ -96,7 +98,7 @@ test("staff receive only the workspaces assigned by their active role", async ()
   const workspace = commerce.slice(start, end);
   assert.match(workspace, /const capabilities = \{/);
   assert.match(workspace, /orders: canSeeOrders/);
-  assert.match(workspace, /orderPreparation: \["admin","manager","fulfillment"\]/);
+  assert.match(workspace, /const canPrepareOrders = \["admin","manager","fulfillment"\]\.includes\(staff\.staffRole\)/);
   assert.match(workspace, /payments: canSeePayments/);
   assert.match(workspace, /inventory: canSeeProducts/);
   assert.match(workspace, /catalog: staff\.staffRole === "catalog_editor"/);
@@ -105,7 +107,7 @@ test("staff receive only the workspaces assigned by their active role", async ()
   assert.match(team, /capabilities\.inventory === true/);
   assert.match(team, /capabilities\.payments === true/);
   assert.match(nav, /roles: \["admin", "manager", "cashier", "fulfillment"\]/);
-  assert.match(nav, /roles: \["admin"\]/);
+  assert.match(team, /<Link to="\/admin">Administration<\/Link>/);
   assert.doesNotMatch(nav, /\/equipe\/commandes|\/equipe\/produits|\/equipe\/personnel/);
 });
 

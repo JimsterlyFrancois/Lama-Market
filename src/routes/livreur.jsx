@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { createFileRoute,Link } from "@tanstack/react-router";
 import { getAccessToken } from "../lib/auth-client";
 import { useRealtimeSync } from "../lib/useRealtimeSync";
@@ -9,6 +9,7 @@ export const Route=createFileRoute("/livreur")({component:CourierPage});
 
 function CourierPage(){
  const [rows,setRows]=useState([]),[loadMessage,setLoadMessage]=useState("Chargement des livraisons…"),[gpsMessage,setGpsMessage]=useState(""),[actionMessage,setActionMessage]=useState(""),[busy,setBusy]=useState("");
+ const [activeFilter,setActiveFilter]=useState("open"),[deliverySearch,setDeliverySearch]=useState("");
  const [loadWarning,setLoadWarning]=useState(false);
  const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
 
@@ -50,6 +51,23 @@ function CourierPage(){
  },[]);
  useRealtimeSync(load);
  const hasActiveDelivery=rows.some(row=>row.status==="in_transit");
+ const counts={
+  open:rows.filter(row=>["assigned","preparing","failed"].includes(row.status)).length,
+  transit:rows.filter(row=>row.status==="in_transit").length,
+  completed:rows.filter(row=>["delivered","returned"].includes(row.status)).length,
+ };
+ const filteredRows=useMemo(()=>{
+  const query=deliverySearch.trim().toLocaleLowerCase("fr");
+  return rows.filter(row=>{
+   const statusMatch=activeFilter==="all"||
+    (activeFilter==="open"&&["assigned","preparing","failed"].includes(row.status))||
+    (activeFilter==="transit"&&row.status==="in_transit")||
+    (activeFilter==="completed"&&["delivered","returned"].includes(row.status));
+   const address=row.address_snapshot||{};
+   const text=[row.order_number,row.recipient_name,address.recipientName,address.phone,address.addressLine,address.area,address.city].filter(Boolean).join(" ").toLocaleLowerCase("fr");
+   return statusMatch&&(!query||text.includes(query));
+  });
+ },[rows,activeFilter,deliverySearch]);
  useEffect(()=>{
   if(!hasActiveDelivery||typeof navigator==="undefined"||!navigator.geolocation)return undefined;
   let lastSentAt=0,sending=false,precisionWarningShown=false;
@@ -93,8 +111,25 @@ function CourierPage(){
    {loadMessage&&<div className="commerce-panel" role="status"><span>{loadMessage}</span>{loadWarning&&<button type="button" className="text-button" onClick={()=>void load()}>Réessayer</button>}</div>}
    {gpsMessage&&<div className="commerce-panel" role="status">{gpsMessage}</div>}
    {actionMessage&&<div className="commerce-panel" role="status">{actionMessage}</div>}
-   {rows.map(d=><Delivery key={d.id} item={d} busy={busy===d.id} onUpdate={update}/>)}
+   {!loadMessage&&<div className="courier-workspace-tools">
+    <div className="courier-workspace-metrics">
+     <article><small>À traiter</small><strong>{counts.open}</strong></article>
+     <article><small>En livraison</small><strong>{counts.transit}</strong></article>
+     <article><small>Terminées</small><strong>{counts.completed}</strong></article>
+    </div>
+    <div className="courier-workspace-filters" role="tablist" aria-label="Filtrer les livraisons">
+     <button type="button" role="tab" aria-selected={activeFilter==="open"} className={activeFilter==="open"?"is-active":""} onClick={()=>setActiveFilter("open")}>À traiter</button>
+     <button type="button" role="tab" aria-selected={activeFilter==="transit"} className={activeFilter==="transit"?"is-active":""} onClick={()=>setActiveFilter("transit")}>En cours</button>
+     <button type="button" role="tab" aria-selected={activeFilter==="completed"} className={activeFilter==="completed"?"is-active":""} onClick={()=>setActiveFilter("completed")}>Terminées</button>
+     <button type="button" role="tab" aria-selected={activeFilter==="all"} className={activeFilter==="all"?"is-active":""} onClick={()=>setActiveFilter("all")}>Toutes</button>
+    </div>
+    <label className="courier-workspace-search">Rechercher une mission
+     <input type="search" value={deliverySearch} onChange={event=>setDeliverySearch(event.target.value)} placeholder="Commande, destinataire ou adresse"/>
+    </label>
+   </div>}
+   {filteredRows.map(d=><Delivery key={d.id} item={d} busy={busy===d.id} onUpdate={update}/>)}
    {!loadMessage&&!rows.length&&<div className="commerce-panel">Aucune livraison ne vous est attribuée.</div>}
+   {!loadMessage&&rows.length>0&&!filteredRows.length&&<div className="commerce-panel">Aucune mission ne correspond à ce filtre ou à cette recherche.</div>}
   </div>
  </main>;
 }
@@ -112,6 +147,7 @@ function Delivery({item,busy,onUpdate}){
  const [note,setNote]=useState(item.courier_note||"");
  const [uploading,setUploading]=useState(false);
  const address=item.address_snapshot||{};
+ const deliveryLabels={assigned:"Attribuée",preparing:"En préparation",in_transit:"En livraison",delivered:"Livrée",failed:"Échec",returned:"Retournée"};
  useEffect(()=>{setStatus(nextStatus(item.status));},[item.status]);
  async function submit(){
   setUploading(true);
@@ -145,7 +181,7 @@ function Delivery({item,busy,onUpdate}){
  }
  const terminal=["delivered","returned"].includes(item.status);
  return <article className="commerce-panel delivery-card">
-  <div className="order-head"><strong>{item.order_number}</strong><span>{item.status}</span></div>
+  <div className="order-head"><strong>{item.order_number}</strong><span>{deliveryLabels[item.status]||item.status}</span></div>
   <div className="delivery-recipient">
    <strong>{address.recipientName||item.recipient_name||"Destinataire"}</strong>
    {address.phone&&<a href={"tel:"+address.phone}>{address.phone}</a>}
