@@ -107,3 +107,24 @@ test("announcement teaser opens the tapped announcement while unselected announc
   assert.match(detail, /\[selectedAnnouncement, \.\.\.announcements\.filter/);
   assert.match(detail, /displayedAnnouncements\.map/);
 });
+
+
+test("ADM can permanently delete an announcement and its own flyer from object storage", async () => {
+  const admin = await read("../src/routes/admin.jsx");
+  const commerce = await read("../src/lib/commerce.js");
+  const storage = await read("../src/lib/storage.server.js");
+
+  assert.match(admin, /adminDeleteStorefrontAnnouncement/);
+  assert.match(admin, /deleteStoreAnnouncement/);
+  assert.match(admin, /Supprimer/);
+  assert.match(admin, /window\.confirm/);
+  assert.match(admin, /danger-action/);
+  assert.match(commerce, /adminDeleteStorefrontAnnouncement = createServerFn/);
+  assert.match(commerce, /requireRole\(data\.token, \["admin"\]\)/);
+  assert.match(commerce, /select value from public\.store_settings where key='store_announcement' limit 1 for update/);
+  assert.match(commerce, /storage\.deleteAnnouncementFlyer/);
+  assert.match(commerce, /client\.query\("commit"\)/);
+  assert.match(storage, /DeleteObjectCommand/);
+  assert.match(storage, /site\\/announcements\\/lama-market-announcement-/);
+  assert.match(storage, /allowedKey\.test\(key\)/);
+});
