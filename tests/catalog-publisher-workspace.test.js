@@ -58,3 +58,18 @@ test("customer catalog exposes product-name alt text, not image attribution meta
   assert.match(publishApi, /creator_name,license,license_url/);
   assert.match(publishApi, /productId, imageKey, name, sourceUrl/);
 });
+
+
+test("ADM can appoint, change and revoke the catalogue publisher workspace", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const admin = await read("../src/routes/admin.jsx");
+  const updateStart = commerce.indexOf("export const adminUpdateStaff");
+  const updateEnd = commerce.indexOf("export const getCatalogPublicationWorkspace", updateStart);
+  const update = commerce.slice(updateStart, updateEnd);
+
+  assert.match(update, /"catalog_editor"/);
+  assert.match(update, /requireRole\(data\.token, \["admin"\]\)/);
+  assert.match(admin, /Publication · création de produits/);
+  assert.match(admin, /Responsabilité mises à jour|updateStaff/);
+  assert.match(admin, /Ouvrir l’espace de préparation/);
+});
