@@ -12,7 +12,7 @@ test("staff workspace returns only role-appropriate order and payment data", asy
   const workspace = commerce.slice(start, end);
 
   assert.ok(workspace.includes('const canPrepareOrders = ["admin","manager","fulfillment"].includes(staff.staffRole)'));
-  assert.match(workspace, /const orderDetails = canPrepareOrders ? ",o.address_snapshot,o.customer_note" : ""/);
+  assert.ok(workspace.includes('const orderDetails = canPrepareOrders ? ",o.address_snapshot,o.customer_note" : ""'));
   assert.match(workspace, /p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at/);
   assert.match(workspace, /o.payment_status,o.status order_status,o.delivery_status/);
   assert.match(workspace, /limit 100/);
@@ -59,7 +59,7 @@ test("catalog editor can update commercial fields but cannot change inventory qu
   const api = commerce.slice(start, end);
 
   assert.ok(api.includes('requireStoreStaff(data.token, ["catalog_editor"])'));
-  assert.match(api, /update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7/);
+  assert.ok(api.includes("update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7"));
   assert.doesNotMatch(api, /set stock=|low_stock_threshold/);
   assert.match(api, /catalog_product_updated/);
   assert.ok(api.includes("importOpenverseProductImage({ imageId })"));
@@ -83,7 +83,7 @@ test("catalog publication starts with zero stock and leaves stock thresholds to 
 
   assert.match(publish, /const stock = 0/);
   assert.match(publish, /low_stock_threshold/);
-  assert.match(publish, /stock, imageUrl,[sS]*?, 5,/);
+  assert.ok(publish.includes("stock, imageUrl, clean(payload.sku, 80) || null, 5,"));
 });
 
 test("inventory dashboard exposes an audited threshold control and avoids prompt-based adjustments", async () => {
