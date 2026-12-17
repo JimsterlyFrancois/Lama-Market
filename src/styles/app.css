@@ -1488,3 +1488,22 @@ html[data-theme="dark"] .announcement-detail-item {
 @media (prefers-reduced-motion: reduce) {
   .store-announcement-next { display: grid; }
 }
+
+
+/* Make the permanent announcement deletion action distinct in both themes. */
+.admin-announcement-item-actions .danger-action {
+  color: #a43c32;
+  font-weight: 800;
+}
+.admin-announcement-item-actions .danger-action:hover,
+.admin-announcement-item-actions .danger-action:focus-visible {
+  color: #7f211a;
+  text-decoration: underline;
+}
+html[data-theme="dark"] .admin-announcement-item-actions .danger-action {
+  color: #ffaaa6;
+}
+html[data-theme="dark"] .admin-announcement-item-actions .danger-action:hover,
+html[data-theme="dark"] .admin-announcement-item-actions .danger-action:focus-visible {
+  color: #ffd1ce;
+}
