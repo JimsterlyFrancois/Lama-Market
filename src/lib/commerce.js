@@ -22,21 +22,33 @@ function safeHttpsImageMetadata(value) {
   }
 }
 
-function readStorefrontAnnouncement(value) {
-  const text = clean(value?.text, 700);
-  const flyerUrl = clean(value?.flyerUrl, 2000);
+function readStorefrontAnnouncements(value) {
+  const source = Array.isArray(value?.items)
+    ? value.items
+    : Array.isArray(value)
+      ? value
+      : value?.text || value?.flyerUrl
+        ? [value]
+        : [];
   const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
   const allowedPrefix = endpoint ? `${endpoint}/product-images/site/announcements/` : "";
-  const validFlyerUrl = Boolean(
-    allowedPrefix &&
-    flyerUrl.startsWith(allowedPrefix) &&
-    /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
-  );
-  return {
-    text,
-    flyerUrl: validFlyerUrl ? flyerUrl : "",
-    isActive: value?.isActive === true,
-  };
+
+  return source.slice(0, 12).map((item, index) => {
+    const text = clean(item?.text, 700);
+    const flyerUrl = clean(item?.flyerUrl, 2000);
+    const validFlyerUrl = Boolean(
+      allowedPrefix &&
+      flyerUrl.startsWith(allowedPrefix) &&
+      /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
+    );
+    return {
+      id: clean(item?.id, 80) || `announcement-${index + 1}`,
+      text,
+      flyerUrl: validFlyerUrl ? flyerUrl : "",
+      isActive: item?.isActive === true,
+      updatedAt: clean(item?.updatedAt, 40),
+    };
+  }).filter((item) => item.text || item.flyerUrl || item.isActive);
 }
 
 function readLiveLocation(value) {
@@ -808,14 +820,14 @@ export const getStorefrontSettings = createServerFn({ method: "GET" }).handler(a
     Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
       ? { label: clean(savedLocation.label || "Lama Market",120), latitude, longitude }
       : null;
-  const savedAnnouncement = readStorefrontAnnouncement(settings.store_announcement);
-  const announcement = savedAnnouncement.isActive && savedAnnouncement.text && savedAnnouncement.flyerUrl
-    ? savedAnnouncement
-    : null;
+  const announcements = readStorefrontAnnouncements(settings.store_announcement)
+    .filter((item) => item.isActive && item.text && item.flyerUrl);
+
   return {
     heroCoverUrl: typeof cover === "string" ? cover : cover?.url ?? null,
     storeLocation,
-    announcement,
+    announcements,
+    announcement: announcements[0] || null,
   };
 });
 
@@ -824,7 +836,7 @@ export const getAdminStorefrontAnnouncement = createServerFn({ method: "GET" }).
   const result = await (await getDb()).query(
     "select value from public.store_settings where key='store_announcement' limit 1",
   );
-  return readStorefrontAnnouncement(result.rows[0]?.value);
+  return readStorefrontAnnouncements(result.rows[0]?.value);
 });
 
 export const getAnnouncementFlyerUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
@@ -838,32 +850,49 @@ export const getAnnouncementFlyerUploadUrl = createServerFn({ method: "POST" }).
 
 export const saveStorefrontAnnouncement = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   const admin = await requireRole(data.token, ["admin"]);
-  const text = String(data.text ?? "").trim();
-  const flyerUrl = clean(data.flyerUrl, 2000);
-  const isActive = data.isActive === true;
-  if (text.length > 700) fail("Le texte de l’annonce doit contenir 700 caractères maximum.");
+  const submitted = Array.isArray(data.announcements)
+    ? data.announcements
+    : [{ id: data.id, text: data.text, flyerUrl: data.flyerUrl, isActive: data.isActive }];
+  if (submitted.length > 12) fail("La boutique peut conserver 12 annonces au maximum.");
+
   const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
   const allowedPrefix = endpoint ? `${endpoint}/product-images/site/announcements/` : "";
-  const validFlyerUrl = Boolean(
-    allowedPrefix &&
-    flyerUrl.startsWith(allowedPrefix) &&
-    /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
-  );
-  if (flyerUrl && !validFlyerUrl) fail("L’adresse du flyer n’est pas valide.");
-  if (isActive && (!text || !validFlyerUrl)) {
-    fail("Ajoutez le texte et le flyer avant de publier l’annonce.");
-  }
+  const seenIds = new Set();
+  const announcements = submitted.map((item, index) => {
+    const id = clean(item?.id, 80) || `announcement-${index + 1}`;
+    if (seenIds.has(id)) fail("Chaque annonce doit avoir un identifiant unique.");
+    seenIds.add(id);
+    const text = String(item?.text ?? "").trim();
+    const flyerUrl = clean(item?.flyerUrl, 2000);
+    const isActive = item?.isActive === true;
+    if (text.length > 700) fail("Le texte d’une annonce doit contenir 700 caractères maximum.");
+    const validFlyerUrl = Boolean(
+      allowedPrefix &&
+      flyerUrl.startsWith(allowedPrefix) &&
+      /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
+    );
+    if (flyerUrl && !validFlyerUrl) fail("L’adresse d’un flyer n’est pas valide.");
+    if (isActive && (!text || !validFlyerUrl)) {
+      fail("Une annonce publiée doit contenir un texte et un flyer valide.");
+    }
+    return {
+      id,
+      text,
+      flyerUrl: validFlyerUrl ? flyerUrl : "",
+      isActive,
+      updatedAt: new Date().toISOString(),
+    };
+  }).filter((item) => item.text || item.flyerUrl || item.isActive);
+
   const value = JSON.stringify({
-    text,
-    flyerUrl: validFlyerUrl ? flyerUrl : "",
-    isActive,
+    items: announcements,
     updatedAt: new Date().toISOString(),
   });
   await (await getDb()).query(
     "insert into public.store_settings(key,value,updated_by,updated_at) values('store_announcement',$1::jsonb,$2,now()) on conflict(key) do update set value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
     [value, admin.id],
   );
-  return { ok: true, announcement: { text, flyerUrl: validFlyerUrl ? flyerUrl : "", isActive } };
+  return { ok: true, announcements };
 });
 
 export const adminSaveStoreLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
