@@ -78,7 +78,7 @@ function RootDocument() {
         if (active) setAccessCheck({ pathname, status: "allowed" });
       } catch (error) {
         const reason = String(error?.message || "");
-        if (error?.status === 401 || /session.*révoquée|accès.*équipe est bloqué/i.test(reason)) {
+        if (error?.status === 401 || /session.*révoquée|accès.*équipe est bloqué|connexion n'est plus active|session expirée/i.test(reason)) {
           try { await authClient.signOut(); } catch { /* Continue to the public page. */ }
           if (!active) return;
           if (pathname !== "/") {

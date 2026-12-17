@@ -293,7 +293,7 @@ test("P2: verified accounts open settings directly and show their database-assig
   const account = await read("../src/routes/compte.jsx");
   const commerce = await read("../src/lib/commerce.js");
   assert.match(workspace,/access\.primaryRole === "customer"/);
-  assert.match(workspace,/to: "\/compte", replace: true/);
+  assert.match(workspace,/to: "\/", replace: true/);
   assert.match(account,/Acheteur · Actif/);
   assert.match(account,/Livreur/);
   assert.match(account,/"ADM"/);

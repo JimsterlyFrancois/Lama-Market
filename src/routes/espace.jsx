@@ -20,7 +20,7 @@ function WorkspaceRedirect() {
           await navigate({ to: "/", replace: true });
           return;
         }
-        await navigate({ to: access.destination || "/compte", replace: true });
+        await navigate({ to: access.destination || "/", replace: true });
       } catch (error) {
         if (active) setMessage(error.message || "Connexion requise.");
       }
