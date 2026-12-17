@@ -6,7 +6,7 @@ import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import CatalogWorkspace from "../components/staff/CatalogWorkspace";
 import {
-  getStaffWorkspace, getMyAccessContext, adminListStaff, adminAddStaff, adminUpdateStaff,
+  getStaffWorkspace, getMyAccessContext,
   staffUpdateOrderStatus, staffAdjustStock,
 } from "../lib/commerce";
 
@@ -35,13 +35,11 @@ const statusLabels = {
 
 function StaffPage() {
   const [workspace, setWorkspace] = useState(null);
-  const [team, setTeam] = useState([]);
   const [notice, setNotice] = useState("Chargement de votre espace...");
   const [loadWarning, setLoadWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const loadRequestRef = useRef(null);
   const loadQueuedRef = useRef(false);
-  const [employee, setEmployee] = useState({ email: "", displayName: "", phone: "", staffRole: "cashier" });
   const [orderSearch, setOrderSearch] = useState("");
 
   async function load() {
@@ -63,16 +61,7 @@ function StaffPage() {
           payments: sectionErrors.includes("payments") ? previous?.payments ?? data.payments : data.payments,
         }));
 
-        let teamFailed = false;
-        if (data.staffRole === "admin") {
-          try {
-            setTeam(await retryTransientRequest(() => adminListStaff({ data: { token } })));
-          } catch {
-            teamFailed = true;
-          }
-        }
-
-        if (sectionErrors.length || teamFailed) {
+        if (sectionErrors.length) {
           const labels = {
             orders: "commandes",
             products: "stocks et produits",
@@ -80,7 +69,6 @@ function StaffPage() {
             profile: "profil de l'employé",
           };
           const sections = sectionErrors.map(key => labels[key] || key);
-          if (teamFailed) sections.push("liste de l'équipe");
           setNotice("Certaines informations sont temporairement indisponibles (" + sections.join(", ") + "). Les dernières données déjà chargées restent visibles. Réessayez l'actualisation.");
           setLoadWarning(true);
           return false;
@@ -92,7 +80,6 @@ function StaffPage() {
       } catch (error) {
         if (error?.status === 403) {
           setWorkspace(null);
-          setTeam([]);
           setLoadWarning(false);
           setNotice("Votre autorisation d’équipe n’est plus active. Ouverture de votre espace personnel.");
           try {
@@ -137,12 +124,6 @@ function StaffPage() {
     } catch (error) {
       setNotice(error.message || "Opération impossible.");
     } finally { setBusy(false); }
-  }
-
-  async function addEmployee(event) {
-    event.preventDefault();
-    await act(adminAddStaff, employee);
-    setEmployee({ email: "", displayName: "", phone: "", staffRole: "cashier" });
   }
 
   const role = workspace?.staffRole;
@@ -285,22 +266,6 @@ function StaffPage() {
             <p className="muted-note">Les paiements mobiles ne sont pas encore activés. Un statut « payé » n'est affiché qu'après confirmation enregistrée côté serveur.</p>
           </section>}
 
-          {role === "admin" && <section id="staff-team" className="commerce-panel staff-section">
-            <div className="staff-section-heading"><div><span className="section-kicker">GESTION DU PERSONNEL</span><h2>Les membres de l'équipe</h2></div><span className="staff-count">{team.length}</span></div>
-            <p className="muted-note">Chaque employé doit d'abord créer son compte Lama Market. Vous pouvez ensuite lui attribuer une fonction. Les accès sont individuels et révocables.</p>
-            <form className="account-form staff-add-form" onSubmit={addEmployee}>
-              <label>E-mail du compte<input type="email" required value={employee.email} onChange={e => setEmployee({ ...employee, email: e.target.value })} /></label>
-              <label>Nom affiché<input required value={employee.displayName} onChange={e => setEmployee({ ...employee, displayName: e.target.value })} /></label>
-              <label>Téléphone<input value={employee.phone} onChange={e => setEmployee({ ...employee, phone: e.target.value })} /></label>
-              <label>Responsabilité<select value={employee.staffRole} onChange={e => setEmployee({ ...employee, staffRole: e.target.value })}><option value="cashier">Caisse et commandes</option><option value="inventory">Stock et inventaire</option><option value="fulfillment">Préparation des commandes</option><option value="catalog_editor">Publication des produits</option><option value="manager">Responsable de boutique</option></select></label>
-              <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
-            </form>
-            <div className="staff-team-list">{team.map(member => <div className="staff-team-row" key={member.user_id}>
-              <div><strong>{member.display_name}</strong><small>{member.email} · {member.phone || "Téléphone non renseigné"}</small></div>
-              <select value={member.staff_role} disabled={busy} onChange={e => act(adminUpdateStaff, { userId: member.user_id, staffRole: e.target.value, isActive: member.is_active })}><option value="cashier">Caisse</option><option value="inventory">Stock</option><option value="fulfillment">Préparation</option><option value="catalog_editor">Publication produits</option><option value="manager">Responsable</option></select>
-              <button className="text-button" disabled={busy} onClick={() => act(adminUpdateStaff, { userId: member.user_id, staffRole: member.staff_role, isActive: !member.is_active })}>{member.is_active ? "Désactiver" : "Réactiver"}</button>
-            </div>)}</div>
-          </section>}
         </>}
       </div>
     </main>
