@@ -32,9 +32,9 @@ test("cash collection is restricted, idempotent by row locking, and audited", as
   assert.match(api, /payment.status !== "pending"/);
   assert.match(api, /payment.payment_status !== "cash_due"/);
   assert.ok(api.includes('!["unassigned","assigned","preparing"].includes(payment.delivery_status)'));
-  assert.match(api, /set status='cash_collected',paid_at=now()/);
+  assert.ok(api.includes("set status='cash_collected',paid_at=now()"));
   assert.match(api, /'cash_payment_collected','payment'/);
-  assert.match(api, /await client.query("commit")/);
+  assert.ok(api.includes('await client.query("commit")'));
 });
 
 test("stock threshold settings are available only to stock-capable staff and audited", async () => {
@@ -45,7 +45,7 @@ test("stock threshold settings are available only to stock-capable staff and aud
   const api = commerce.slice(start, end);
 
   assert.ok(api.includes('requireStoreStaff(data.token, ["admin","manager","inventory"])'));
-  assert.match(api, /Number.isSafeInteger(threshold)/);
+  assert.ok(api.includes("Number.isSafeInteger(threshold)"));
   assert.match(api, /low_stock_threshold=$2/);
   assert.match(api, /'stock_alert_threshold_updated','product'/);
 });
