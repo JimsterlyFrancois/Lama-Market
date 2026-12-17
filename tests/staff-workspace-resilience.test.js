@@ -104,7 +104,7 @@ test("staff receive only the workspaces assigned by their active role", async ()
   assert.match(team, /capabilities\.orders === true/);
   assert.match(team, /capabilities\.inventory === true/);
   assert.match(team, /capabilities\.payments === true/);
-  assert.match(nav, /roles: \["admin", "manager", "fulfillment"\]/);
+  assert.match(nav, /roles: \["admin", "manager", "cashier", "fulfillment"\]/);
   assert.match(nav, /roles: \["admin"\]/);
   assert.doesNotMatch(nav, /\/equipe\/commandes|\/equipe\/produits|\/equipe\/personnel/);
 });
