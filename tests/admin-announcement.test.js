@@ -109,6 +109,7 @@ test("announcement teaser opens the tapped announcement while unselected announc
 });
 
 
+
 test("ADM can permanently delete an announcement and its own flyer from object storage", async () => {
   const admin = await read("../src/routes/admin.jsx");
   const commerce = await read("../src/lib/commerce.js");
@@ -125,6 +126,6 @@ test("ADM can permanently delete an announcement and its own flyer from object s
   assert.match(commerce, /storage\.deleteAnnouncementFlyer/);
   assert.match(commerce, /client\.query\("commit"\)/);
   assert.match(storage, /DeleteObjectCommand/);
-  assert.match(storage, /site\\/announcements\\/lama-market-announcement-/);
+  assert.match(storage, /site\/announcements\/lama-market-announcement-/);
   assert.match(storage, /allowedKey\.test\(key\)/);
 });
