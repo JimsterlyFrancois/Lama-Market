@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  adminImportProductImage, catalogSetPrimaryProductImage, deleteCatalogProductDraft,
+  adminImportProductImage, deleteCatalogProductDraft,
   getCatalogPublicationWorkspace, publishCatalogProductDraft, saveCatalogProductDraft,
   searchProductImages, updateCatalogPublishedProduct,
 } from "../../lib/commerce";
@@ -78,11 +78,24 @@ export default function CatalogWorkspace() {
   async function importImage(image) {
     setBusy(true);setNotice("");setError("");
     try {
+      if(imageTarget==="edit"){
+        setEditImage({
+          imageId:image.id,
+          imageUrl:image.thumbnail,
+          imageSourceUrl:image.sourceUrl||"",
+          imageCreator:image.creator||"",
+          imageLicense:image.license||"",
+          imageLicenseUrl:image.licenseUrl||"",
+        });
+        setNotice("Photo sélectionnée. Elle sera importée et enregistrée avec sa provenance lors de la sauvegarde.");
+        setResults([]);setResultTotal(0);
+        return;
+      }
       const token=await getAccessToken();
       const imported=await adminImportProductImage({data:{token,imageId:image.id}});
       const imageData={imageUrl:imported.publicUrl,imageKey:imported.key,imageAttribution:imported.attribution||"",imageSourceUrl:imported.sourceUrl||"",imageCreator:imported.creatorName||imported.creator||"",imageLicense:imported.license||"",imageLicenseUrl:imported.licenseUrl||""};
-      if(imageTarget==="draft"){setDraft(current=>({...current,...imageData}));setNotice("Photo autorisée importée dans le brouillon.");}
-      else {setEditImage(imageData);setNotice("Nouvelle photo importée. Elle deviendra la photo principale après l'enregistrement.");}
+      setDraft(current=>({...current,...imageData}));
+      setNotice("Photo autorisée importée dans le brouillon.");
       setResults([]);setResultTotal(0);
     } catch(cause){setError(cause.message||"Impossible d'importer cette image.");}
     finally{setBusy(false);}
@@ -139,14 +152,9 @@ export default function CatalogWorkspace() {
     setBusy(true);setError("");setNotice("");
     try {
       const token=await getAccessToken();
-      await updateCatalogPublishedProduct({data:{token,productId:editingProduct.id,...editForm}});
-      if(editImage?.imageKey){
-        await catalogSetPrimaryProductImage({data:{
-          token,productId:editingProduct.id,storageKey:editImage.imageKey,altText:editForm.name,
-          sourceUrl:editImage.imageSourceUrl,creatorName:editImage.imageCreator,
-          license:editImage.imageLicense,licenseUrl:editImage.imageLicenseUrl,
-        }});
-      }
+      await updateCatalogPublishedProduct({data:{
+        token,productId:editingProduct.id,...editForm,imageId:editImage?.imageId||null,
+      }});
       setEditingProduct(null);setEditForm(null);setEditImage(null);setResults([]);
       await loadWorkspace();setNotice("Fiche mise à jour. Les quantités de stock restent gérées par l'inventaire.");
     } catch(cause){setError(cause.message||"La modification n'a pas pu être terminée.");}
