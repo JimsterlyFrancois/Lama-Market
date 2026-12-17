@@ -1121,6 +1121,23 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   };
 });
 
+async function revokeStaffSessions(client, actorId, targetUserId, reason, previousRole = null, nextRole = null) {
+  const removed = await client.query(
+    'delete from neon_auth.session where "userId"=$1 returning id',
+    [targetUserId],
+  );
+  await client.query(
+    "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'staff_access_revoked','staff_member',$2,$3)",
+    [actorId, targetUserId, {
+      reason,
+      previousRole,
+      nextRole,
+      revokedSessionCount: removed.rowCount,
+    }],
+  );
+  return removed.rowCount;
+}
+
 export const adminListStaff = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   await requireRole(data.token, ["admin"]);
   const db = await getDb();
@@ -1135,19 +1152,112 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
   const role = clean(data.staffRole, 30);
   if (!email || !displayName || !["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("E-mail, nom et fonction valides requis.");
   const db = await getDb();
-  const found = await db.query('select id from neon_auth."user" where lower(email)=lower($1) limit 1', [email]);
-  if (!found.rowCount) fail("La personne doit d'abord créer son compte Lama Market.");
-  await db.query("insert into public.staff_members(user_id,display_name,phone,staff_role,created_by,is_active) values($1,$2,$3,$4,$5,true) on conflict(user_id) do update set display_name=excluded.display_name,phone=excluded.phone,staff_role=excluded.staff_role,is_active=true,updated_at=now()", [found.rows[0].id, displayName, clean(data.phone,40)||null, role, admin.id]);
-  return { ok: true };
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const found = await client.query('select id from neon_auth."user" where lower(email)=lower($1) limit 1', [email]);
+    if (!found.rowCount) fail("La personne doit d'abord créer son compte Lama Market.");
+    const userId = found.rows[0].id;
+    const adminRole = await client.query("select 1 from public.user_roles where user_id=$1 and role='admin' and is_active=true", [userId]);
+    if (adminRole.rowCount) fail("Un compte administrateur ne peut pas être ajouté comme membre ordinaire de l'équipe.");
+    const prior = await client.query("select staff_role from public.staff_members where user_id=$1", [userId]);
+    await client.query(
+      "insert into public.staff_members(user_id,display_name,phone,staff_role,created_by,is_active) values($1,$2,$3,$4,$5,true) on conflict(user_id) do update set display_name=excluded.display_name,phone=excluded.phone,staff_role=excluded.staff_role,is_active=true,updated_at=now()",
+      [userId, displayName, clean(data.phone,40)||null, role, admin.id],
+    );
+    await revokeStaffSessions(client, admin.id, userId, "staff_assignment", prior.rows[0]?.staff_role ?? null, role);
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'staff_member_assigned','staff_member',$2,$3)",
+      [admin.id, userId, { email, displayName, staffRole: role }],
+    );
+    await client.query("commit");
+    return { ok: true, sessionsRevoked: true };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 export const adminUpdateStaff = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
-  await requireRole(data.token, ["admin"]);
+  const admin = await requireRole(data.token, ["admin"]);
+  const userId = clean(data.userId, 36);
   const role = clean(data.staffRole, 30);
-  if (!["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("Fonction invalide.");
-  const result = await (await getDb()).query("update public.staff_members set staff_role=$2,is_active=$3,updated_at=now() where user_id=$1 returning user_id", [data.userId, role, data.isActive === true]);
-  if (!result.rowCount) fail("Employé introuvable.");
-  return { ok: true };
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) fail("Membre invalide.");
+  if (!["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("Fonction invalide ou non disponible dans la base de production.");
+  if (typeof data.isActive !== "boolean") fail("Le statut d'accès doit être précisé.");
+  const db = await getDb();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const membership = await client.query(
+      `select s.user_id,s.staff_role,s.is_active,
+        exists(select 1 from public.user_roles r where r.user_id=s.user_id and r.role='admin' and r.is_active=true) as is_admin
+       from public.staff_members s where s.user_id=$1 for update`,
+      [userId],
+    );
+    if (!membership.rowCount) fail("Employé introuvable.");
+    if (userId === admin.id || membership.rows[0].is_admin) fail("Un compte administrateur ne peut pas être modifié depuis la liste des employés.");
+    const previous = membership.rows[0];
+    await client.query(
+      "update public.staff_members set staff_role=$2,is_active=$3,updated_at=now() where user_id=$1",
+      [userId, role, data.isActive],
+    );
+    const sessionsRevoked = await revokeStaffSessions(
+      client, admin.id, userId,
+      data.isActive ? "staff_assignment_changed" : "staff_access_blocked",
+      previous.staff_role, role,
+    );
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'staff_member_updated','staff_member',$2,$3)",
+      [admin.id, userId, {
+        previousRole: previous.staff_role,
+        staffRole: role,
+        wasActive: previous.is_active,
+        isActive: data.isActive,
+      }],
+    );
+    await client.query("commit");
+    return { ok: true, sessionsRevoked };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
+export const adminRemoveStaff = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const admin = await requireRole(data.token, ["admin"]);
+  const userId = clean(data.userId, 36);
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) fail("Membre invalide.");
+  const client = await (await getDb()).connect();
+  try {
+    await client.query("begin");
+    const membership = await client.query(
+      `select s.user_id,s.staff_role,
+        exists(select 1 from public.user_roles r where r.user_id=s.user_id and r.role='admin' and r.is_active=true) as is_admin
+       from public.staff_members s where s.user_id=$1 for update`,
+      [userId],
+    );
+    if (!membership.rowCount) fail("Membre introuvable ou déjà retiré de l'équipe.");
+    if (userId === admin.id || membership.rows[0].is_admin) fail("Un compte administrateur ne peut pas être retiré depuis la liste des employés.");
+    await revokeStaffSessions(client, admin.id, userId, "staff_removed", membership.rows[0].staff_role, null);
+    const removed = await client.query("delete from public.staff_members where user_id=$1 returning user_id", [userId]);
+    if (!removed.rowCount) fail("Le membre n'a pas pu être retiré.");
+    await client.query(
+      "insert into public.audit_logs(actor_id,action,entity_type,entity_id,details) values($1,'staff_member_removed','staff_member',$2,$3)",
+      [admin.id, userId, { previousRole: membership.rows[0].staff_role, accountPreserved: true }],
+    );
+    await client.query("commit");
+    return { ok: true, accountPreserved: true };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 
@@ -1354,7 +1464,7 @@ export const getMyAccessContext = createServerFn({ method: "GET" }).validator((d
       [user.id],
     );
   }
-  return { destination: "/compte", primaryRole: "customer" };
+  return { destination: "/", primaryRole: "customer" };
 });
 
 function slugifyCategory(value) {

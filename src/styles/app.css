@@ -1748,3 +1748,20 @@ html[data-theme="dark"] .staff-order-board-card-bottom > strong {
   }
   .staff-order-board-card-bottom .staff-action { width: 100%; }
 }
+
+
+/* Compact controls for explicit Lama Market staff administration actions */
+.staff-member-line{align-items:flex-start;flex-wrap:wrap}
+.staff-member-identity{display:grid;gap:4px;min-width:170px;flex:1}
+.staff-member-identity small{font-size:10px;color:#829083}
+.staff-member-active{color:#287449!important;font-weight:700}
+.staff-member-blocked{color:#b45309!important;font-weight:700}
+.staff-member-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.staff-member-actions select{min-width:210px;max-width:260px;min-height:36px;border:1px solid #dfe7dc;border-radius:8px;padding:6px;font-size:11px;background:var(--surface,#fff);color:inherit}
+.staff-member-actions .text-button{min-height:36px;padding:6px 9px}
+.staff-remove-button{color:#a33!important}
+@media(max-width:760px){
+ .staff-member-identity{flex-basis:100%}
+ .staff-member-actions{width:100%;justify-content:flex-start}
+ .staff-member-actions select{min-width:100%;max-width:100%}
+}
