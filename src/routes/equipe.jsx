@@ -143,11 +143,14 @@ function StaffPage() {
     return String(order.order_number || "").toLowerCase().includes(query) ||
       (order.items || []).some(item => String(item.name || "").toLowerCase().includes(query));
   });
-  const orderStages = [
-    { status: "confirmed", title: "À préparer", description: "Commandes reçues", action: "Commencer la préparation", next: "preparing" },
-    { status: "preparing", title: "En préparation", description: "Commandes en cours", action: "Marquer prête", next: "ready_for_delivery" },
-    { status: "ready_for_delivery", title: "Prêtes à remettre", description: "En attente du livreur", action: null, next: null },
-  ];
+  const orderStages = canAdvanceOrders
+    ? [
+        { status: "confirmed", title: "À préparer", description: "Commandes reçues", action: "Commencer la préparation", next: "preparing", doneLabel: "En attente de préparation" },
+        { status: "preparing", title: "En préparation", description: "Commandes en cours", action: "Marquer prête", next: "ready_for_delivery", doneLabel: "Préparation en cours" },
+        { status: "ready_for_delivery", title: "Prêtes à remettre", description: "En attente du livreur", action: null, next: null, doneLabel: "En attente du livreur" },
+        { status: "other", title: "Autres statuts", description: "Commandes à suivre", action: null, next: null, doneLabel: "Suivi administratif" },
+      ]
+    : [{ status: "all", title: "Commandes actives", description: "Suivi du service client", action: null, next: null, doneLabel: "Consultation uniquement" }];
 
   return (
     <main className="commerce-page staff-page">
@@ -198,7 +201,11 @@ function StaffPage() {
             ) : (
               <div className="staff-order-board">
                 {orderStages.map(stage => {
-                  const stageOrders = filteredOrders.filter(order => order.status === stage.status);
+                  const stageOrders = stage.status === "all"
+                    ? filteredOrders
+                    : stage.status === "other"
+                      ? filteredOrders.filter(order => !["confirmed", "preparing", "ready_for_delivery"].includes(order.status))
+                      : filteredOrders.filter(order => order.status === stage.status);
                   return (
                     <section className="staff-order-column" key={stage.status} aria-label={stage.title}>
                       <div className="staff-order-column-heading">
@@ -223,7 +230,7 @@ function StaffPage() {
                               <strong>{Number(order.total).toLocaleString("fr-HT")} HTG</strong>
                               {stage.next && canAdvanceOrders
                                 ? <button className="account-submit staff-action" disabled={busy} onClick={() => act(staffUpdateOrderStatus, { orderId: order.id, status: stage.next })}>{stage.action}</button>
-                                : <span className="staff-done">{stage.next ? "Consultation uniquement" : "En attente du livreur"}</span>}
+                                : <span className="staff-done">{stage.doneLabel || "Suivi de commande"}</span>}
                             </div>
                           </article>
                         ))}
