@@ -120,6 +120,8 @@ test("ADM can permanently delete an announcement and its own flyer from object s
   assert.match(admin, /Supprimer/);
   assert.match(admin, /window\.confirm/);
   assert.match(admin, /danger-action/);
+  assert.match(storage, /deleteAnnouncementFlyer/);
+  assert.match((await read("../src/styles/app.css")), /admin-announcement-item-actions \.danger-action/);
   assert.match(commerce, /adminDeleteStorefrontAnnouncement = createServerFn/);
   assert.match(commerce, /requireRole\(data\.token, \["admin"\]\)/);
   assert.match(commerce, /select value from public\.store_settings where key='store_announcement' limit 1 for update/);
