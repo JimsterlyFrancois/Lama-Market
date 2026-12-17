@@ -31,7 +31,7 @@ test("inventory members get practical dashboard, product, alert, movement and ad
   assert.match(inventory, /Filtrer l'historique/);
   assert.match(inventory, /Motif de l'ajustement/);
   assert.match(inventory, /Le stock ne peut pas devenir négatif/);
-  assert.match(team, /role === "inventory" \? \(/);
+  assert.match(team, /canHandleStock && <InventoryWorkspace/);
   assert.match(team, /<InventoryWorkspace/);
   assert.match(team, /staffAdjustStock/);
 });
