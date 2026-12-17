@@ -129,9 +129,9 @@ test("the order workspace provides a searchable preparation board by order statu
 test("a revoked staff member loses the cached workspace and returns to their current access destination", async () => {
   const team = await read("../src/routes/equipe.jsx");
 
-  assert.match(team, /if \\(error\\?\\.status === 403\\)/);
-  assert.match(team, /setWorkspace\\(null\\)/);
-  assert.match(team, /setTeam\\(\\[\\]\\)/);
-  assert.match(team, /getMyAccessContext/);
-  assert.match(team, /window\\.location\\.assign\\(access\\.destination \\|\\| "\\/compte"\\)/);
+  assert.ok(team.includes("if (error?.status === 403)"));
+  assert.ok(team.includes("setWorkspace(null)"));
+  assert.ok(team.includes("setTeam([])"));
+  assert.ok(team.includes("getMyAccessContext"));
+  assert.ok(team.includes("window.location.assign(access.destination || \"/compte\")"));
 });
