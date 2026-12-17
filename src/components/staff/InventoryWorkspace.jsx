@@ -40,8 +40,11 @@ export default function InventoryWorkspace({
   busy = false,
   onAdjust,
   onRefresh,
+  onSaveThreshold,
 }) {
   const [activeTab, setActiveTab] = useState("overview");
+  const [thresholdValues, setThresholdValues] = useState({});
+  const [savingThresholdFor, setSavingThresholdFor] = useState("");
   const [search, setSearch] = useState("");
   const [productFilter, setProductFilter] = useState("all");
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id || "");
@@ -86,6 +89,32 @@ export default function InventoryWorkspace({
 
   const selectedProduct = products.find(product => product.id === selectedProductId) || null;
   const nextStock = selectedProduct ? Number(selectedProduct.stock) + Number(delta || 0) : null;
+
+  useEffect(() => {
+    setThresholdValues(current => {
+      const next = { ...current };
+      for (const product of products) {
+        if (next[product.id] === undefined) next[product.id] = String(product.low_stock_threshold ?? 0);
+      }
+      return next;
+    });
+  }, [products]);
+
+  async function saveThreshold(product) {
+    const raw = thresholdValues[product.id] ?? String(product.low_stock_threshold ?? 0);
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) {
+      setMovementError("Le seuil doit être un nombre entier positif ou nul.");
+      return;
+    }
+    setSavingThresholdFor(product.id);
+    try {
+      const saved = await onSaveThreshold?.(product.id, value);
+      if (saved) setMovementError("");
+    } finally {
+      setSavingThresholdFor("");
+    }
+  }
 
   async function loadMovements() {
     setMovementLoading(true);
@@ -233,17 +262,21 @@ export default function InventoryWorkspace({
                   const state = stockState(product);
                   return (
                     <article className="inventory-product-row" key={product.id}>
-                      <div className="inventory-product-identity"><strong>{product.name}</strong><small>{product.sku || "Sans référence"} · Seuil : {product.low_stock_threshold ?? 0}</small></div>
+                      <div className="inventory-product-identity"><strong>{product.name}</strong><small>{product.sku || "Sans référence"}</small></div>
                       <span className={"inventory-state inventory-state-" + state.tone}>{state.label}</span>
                       <strong className="inventory-stock-count">{product.stock} en stock</strong>
                       <span className={product.is_active ? "inventory-activation is-on" : "inventory-activation"}>{product.is_active ? "Actif" : "Désactivé"}</span>
-                      {product.is_active && <button type="button" className="text-button" onClick={() => { setSelectedProductId(product.id); setFormError(""); setActiveTab("adjust"); }}>Ajuster</button>}
+                      <label className="inventory-threshold-control">Seuil d’alerte
+                        <input aria-label={"Seuil d'alerte de " + product.name} type="number" min="0" max="1000000" step="1" value={thresholdValues[product.id] ?? String(product.low_stock_threshold ?? 0)} onChange={event => setThresholdValues(current => ({ ...current, [product.id]: event.target.value }))} />
+                      </label>
+                      <button type="button" className="text-button" disabled={savingThresholdFor === product.id || Number(thresholdValues[product.id]) === Number(product.low_stock_threshold ?? 0)} onClick={() => saveThreshold(product)}>{savingThresholdFor === product.id ? "Enregistrement…" : "Enregistrer"}</button>
+                      {product.is_active && <button type="button" className="text-button" onClick={() => { setSelectedProductId(product.id); setFormError(""); setActiveTab("adjust"); }}>Ajuster le stock</button>}
                     </article>
                   );
                 })}
                 {!visibleProducts.length && <p className="inventory-no-results">Aucun produit ne correspond à cette recherche.</p>}
               </div>
-              <p className="inventory-footnote">Les informations de catalogue sont consultables ici. La création, l'édition et l'activation des produits restent réservées à l'administration ou à la publication autorisée.</p>
+              <p className="inventory-footnote">Les seuils d’alerte sont configurables ici. Les informations commerciales et la publication des fiches restent séparées du travail d’inventaire.</p>
             </div>
           )}
 
