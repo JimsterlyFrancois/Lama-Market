@@ -1413,6 +1413,24 @@ export const staffUpdateOrderStatus = createServerFn({ method: "POST" }).validat
   } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
 });
 
+export const staffListStockMovements = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireStoreStaff(data.token, ["admin","manager","inventory"]);
+  const productId = clean(data.productId, 80);
+  const limit = Math.max(1, Math.min(100, Math.trunc(Number(data.limit) || 50)));
+  const result = await (await getDb()).query(
+    `select sm.id,sm.product_id,p.name product_name,p.sku,sm.quantity_delta,
+      sm.movement_type,sm.reference_type,sm.reference_id,sm.note,sm.created_at,
+      coalesce(u.name,'Équipe') actor_name
+     from public.stock_movements sm
+     join public.products p on p.id=sm.product_id
+     left join neon_auth."user" u on u.id=sm.created_by
+     where ($1='' or sm.product_id::text=$1)
+     order by sm.created_at desc limit $2`,
+    [productId, limit],
+  );
+  return result.rows;
+});
+
 export const staffAdjustStock = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   const staff = await requireStoreStaff(data.token, ["admin","manager","inventory"]);
   const delta = Math.trunc(Number(data.delta));

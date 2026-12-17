@@ -5,6 +5,7 @@ import { useRealtimeSync } from "../lib/useRealtimeSync";
 import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import CatalogWorkspace from "../components/staff/CatalogWorkspace";
+import InventoryWorkspace from "../components/staff/InventoryWorkspace";
 import {
   getStaffWorkspace, getMyAccessContext,
   staffUpdateOrderStatus, staffAdjustStock,
@@ -121,8 +122,10 @@ function StaffPage() {
       await fn({ data: { token, ...payload } });
       const refreshed = await load();
       if (refreshed) setNotice("Mise à jour enregistrée.");
+      return refreshed;
     } catch (error) {
       setNotice(error.message || "Opération impossible.");
+      return false;
     } finally { setBusy(false); }
   }
 
@@ -240,17 +243,27 @@ function StaffPage() {
             {!workspace.sectionErrors?.includes("orders") && !workspace.orders.length && <p className="muted-note">Aucune commande active pour le moment.</p>}
           </section>}
 
-          {canHandleStock && <section id="staff-stock" className="commerce-panel staff-section">
-            <div className="staff-section-heading"><div><span className="section-kicker">INVENTAIRE</span><h2>Suivi des produits</h2></div><span className="staff-count">{workspace.products.length}</span></div>
-            <div className="staff-stock-list">
-              {workspace.products.map(product => <div className="staff-stock-row" key={product.id}>
-                <div className="staff-stock-info"><strong>{product.name}</strong><small>{product.sku || "Sans référence"}</small></div>
-                <span className={product.stock <= product.low_stock_threshold ? "staff-stock-low" : "staff-stock-ok"}>{product.stock} en stock</span>
-                <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("Variation du stock (ex. 8 pour ajouter, -2 pour retirer)"); if (value !== null && value.trim() && Number.isInteger(Number(value)) && Number(value) !== 0) act(staffAdjustStock, { productId: product.id, delta: Number(value), note: "Mouvement saisi depuis l'espace équipe" }); }}>Ajuster</button>
-              </div>)}
-              {workspace.sectionErrors?.includes("products") && <p className="muted-note">La liste des produits et du stock est temporairement indisponible. Réessayez l’actualisation.</p>}
-            </div>
-          </section>}
+          {canHandleStock && (role === "inventory" ? (
+            <InventoryWorkspace
+              products={workspace.products}
+              unavailable={workspace.sectionErrors?.includes("products")}
+              busy={busy}
+              onRefresh={load}
+              onAdjust={(productId, delta, note) => act(staffAdjustStock, { productId, delta, note })}
+            />
+          ) : (
+            <section id="staff-stock" className="commerce-panel staff-section">
+              <div className="staff-section-heading"><div><span className="section-kicker">INVENTAIRE</span><h2>Suivi des produits</h2></div><span className="staff-count">{workspace.products.length}</span></div>
+              <div className="staff-stock-list">
+                {workspace.products.map(product => <div className="staff-stock-row" key={product.id}>
+                  <div className="staff-stock-info"><strong>{product.name}</strong><small>{product.sku || "Sans référence"}</small></div>
+                  <span className={product.stock <= product.low_stock_threshold ? "staff-stock-low" : "staff-stock-ok"}>{product.stock} en stock</span>
+                  <button className="text-button" disabled={busy} onClick={() => { const value = window.prompt("Variation du stock (ex. 8 pour ajouter, -2 pour retirer)"); if (value !== null && value.trim() && Number.isInteger(Number(value)) && Number(value) !== 0) act(staffAdjustStock, { productId: product.id, delta: Number(value), note: "Mouvement saisi depuis l'espace équipe" }); }}>Ajuster</button>
+                </div>)}
+                {workspace.sectionErrors?.includes("products") && <p className="muted-note">La liste des produits et du stock est temporairement indisponible. Réessayez l’actualisation.</p>}
+              </div>
+            </section>
+          ))}
 
           {canSeePayments && <section id="staff-payments" className="commerce-panel staff-section">
             <div className="staff-section-heading"><div><span className="section-kicker">SUIVI FINANCIER</span><h2>Derniers paiements</h2></div></div>
