@@ -1268,12 +1268,40 @@ export const adminRemoveStaff = createServerFn({ method: "POST" }).validator((da
 export const getCatalogPublicationWorkspace = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
   const staff = await requireStoreStaff(data.token, ["catalog_editor"]);
   const db = await getDb();
-  const [categories, drafts, products] = await Promise.all([
+  const pageValue = Math.trunc(Number(data.page) || 1);
+  const page = Math.max(1, Math.min(100000, pageValue));
+  const pageSize = 30;
+  const query = clean(data.query, 120);
+  const status = ["active","inactive"].includes(data.status) ? data.status : "all";
+  const conditions = ["deleted_at is null"];
+  const params = [];
+  if (query) {
+    params.push("%" + query + "%");
+    conditions.push("(name ilike $" + params.length + " or category ilike $" + params.length + ")");
+  }
+  if (status !== "all") {
+    params.push(status === "active");
+    conditions.push("is_active=$" + params.length);
+  }
+  const where = conditions.join(" and ");
+  const [categories, drafts, productCount, products] = await Promise.all([
     db.query("select slug,name from public.categories where is_active=true order by sort_order,name"),
     db.query("select id,payload,created_at,updated_at from public.product_drafts where created_by=$1 order by updated_at desc limit 30", [staff.id]),
-    db.query("select id,name,description,category,price,old_price,is_active,image_url,updated_at from public.products where deleted_at is null order by updated_at desc limit 150"),
+    db.query("select count(*)::int total from public.products where " + where, params),
+    db.query(
+      "select id,name,description,category,price,old_price,is_active,image_url,updated_at from public.products where " + where +
+      " order by updated_at desc,name limit $" + (params.length + 1) + " offset $" + (params.length + 2),
+      [...params,pageSize,(page - 1) * pageSize],
+    ),
   ]);
-  return { categories: categories.rows, drafts: drafts.rows, products: products.rows };
+  return {
+    categories: categories.rows,
+    drafts: drafts.rows,
+    products: products.rows,
+    productsTotal: Number(productCount.rows[0]?.total || 0),
+    productsPage: page,
+    productsPageSize: pageSize,
+  };
 });
 
 export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
