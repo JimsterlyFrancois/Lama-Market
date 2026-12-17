@@ -24,6 +24,8 @@ test("blocking or removing a staff member revokes Neon sessions and writes an au
   assert.match(commerce, /staff_removed/);
   assert.match(auth, /staff_access_revoked/);
   assert.match(auth, /payload\.iat/);
+  assert.match(auth, /staff_active/);
+  assert.match(auth, /L'accès à l'équipe est bloqué/);
   assert.match(auth, /Cette session a été révoquée/);
 });
 

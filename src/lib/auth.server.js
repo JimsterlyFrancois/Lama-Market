@@ -40,11 +40,18 @@ export async function requireUser(token) {
   // removes a staff member. Deleting Neon Auth sessions alone does not revoke
   // a JWT that has already been issued.
   const db = getDb();
-  const revocation = await db.query(
-    "select created_at from public.audit_logs where entity_type='staff_member' and entity_id=$1 and action='staff_access_revoked' order by created_at desc limit 1",
+  const accessState = await db.query(
+    `select
+       (select created_at from public.audit_logs where entity_type='staff_member' and entity_id=$1 and action='staff_access_revoked' order by created_at desc limit 1) as revoked_at,
+       (select is_active from public.staff_members where user_id=$1) as staff_active`,
     [payload.sub],
   );
-  const revokedAt = revocation.rows[0]?.created_at;
+  if (accessState.rows[0]?.staff_active === false) {
+    const error = new Error("L'accès à l'équipe est bloqué. Contactez l'administrateur pour le rétablir.");
+    error.status = 401;
+    throw error;
+  }
+  const revokedAt = accessState.rows[0]?.revoked_at;
   if (revokedAt) {
     const issuedAt = Number(payload.iat);
     const revokedAtSeconds = Math.floor(new Date(revokedAt).getTime() / 1000);
