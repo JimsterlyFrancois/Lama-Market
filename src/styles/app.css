@@ -834,6 +834,59 @@ html[data-theme="dark"] .lama-route-map-notice{background:#19271e;border-color:#
  .product-edit-actions .account-submit{min-width:0;flex:1}
 }
 
+
+/* Small storefront announcement teaser and its dedicated reading page. */
+.announcement-teaser-wrap{max-width:1180px;margin:8px auto 0;padding:0 24px;display:flex;justify-content:flex-end}
+.store-announcement-teaser{display:inline-flex;align-items:center;gap:8px;width:min(100%,292px);min-height:44px;padding:5px 9px;border:1px solid #dce6d7;border-radius:12px;background:#f2f6ee;color:#244a34;text-decoration:none;box-shadow:0 3px 12px rgba(24,53,42,.045);transition:border-color .18s,background .18s}
+.store-announcement-teaser:hover{border-color:#9eb99a;background:#eaf2e4}
+.store-announcement-teaser>img{display:block;width:32px;height:32px;flex:0 0 32px;object-fit:cover;border-radius:7px;background:#e3ebdf}
+.store-announcement-teaser-copy{display:grid;gap:1px;min-width:0;flex:1}
+.store-announcement-teaser-copy small{font-size:8px;line-height:1.2;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#719078}
+.store-announcement-teaser-copy strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 10px/1.35 Manrope,sans-serif;color:#244a34}
+.store-announcement-teaser>svg{flex:0 0 auto;color:#63856a}
+.announcement-detail-page{min-height:100vh;padding:26px 18px 64px;background:radial-gradient(circle at 15% 5%,#e8f3d7,transparent 34%),#f6f8f3;color:#18352a}
+.announcement-detail-top{width:min(100%,850px);margin:0 auto 16px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.announcement-back-link{display:inline-flex;align-items:center;gap:7px;color:#55725e;font-size:12px;font-weight:700;text-decoration:none}
+.announcement-detail-brand{display:inline-flex;align-items:center;gap:8px;color:#104a32;text-decoration:none;font:800 15px Manrope,sans-serif}
+.announcement-detail-brand img{width:30px;height:30px;object-fit:contain}
+.announcement-detail-brand strong{color:#7b9e3a}
+.announcement-detail-card{width:min(100%,850px);margin:0 auto;padding:clamp(20px,4vw,38px);border:1px solid #e2eadf;border-radius:22px;background:#fff;box-shadow:0 14px 42px rgba(24,53,42,.07)}
+.announcement-detail-card h1{margin:8px 0 22px;color:#18352a;font:800 clamp(23px,4vw,34px)/1.2 Manrope,sans-serif}
+.announcement-detail-flyer{display:block;width:100%;max-width:720px;max-height:72vh;margin:0 auto 22px;object-fit:contain;border-radius:13px;background:#f1f4ee}
+.announcement-detail-text{margin:0 auto 22px;max-width:720px;white-space:pre-wrap;color:#415b49;font-size:14px;line-height:1.85}
+.announcement-detail-empty{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#7b9e3a}
+.announcement-detail-empty strong{font:700 14px Manrope,sans-serif;color:#244a34}
+.announcement-detail-empty p,.announcement-detail-message{margin:0;color:#78877b;font-size:12px;line-height:1.6}
+.announcement-detail-return{display:flex;width:max-content;margin:8px auto 0;text-decoration:none}
+.admin-announcement-flyer-preview{display:block;width:auto;max-width:min(100%,320px);max-height:280px;object-fit:contain;justify-self:start;border:1px solid #e2eadf;border-radius:12px;background:#f1f4ee;padding:5px}
+.admin-announcement-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+html[data-theme="dark"] .store-announcement-teaser{background:#19271e;border-color:#344b39;color:#e5eee7;box-shadow:none}
+html[data-theme="dark"] .store-announcement-teaser:hover{background:#22352a;border-color:#52705a}
+html[data-theme="dark"] .store-announcement-teaser-copy small{color:#a5c29d}
+html[data-theme="dark"] .store-announcement-teaser-copy strong{color:#e5eee7}
+html[data-theme="dark"] .store-announcement-teaser>svg{color:#b4d47a}
+html[data-theme="dark"] .announcement-detail-page{background:radial-gradient(circle at 15% 5%,#19271e,transparent 34%),#101914;color:#e5eee7}
+html[data-theme="dark"] .announcement-back-link{color:#b4c8b7}
+html[data-theme="dark"] .announcement-detail-brand{color:#e5eee7}
+html[data-theme="dark"] .announcement-detail-card{background:#19271e;border-color:#344b39;box-shadow:none}
+html[data-theme="dark"] .announcement-detail-card h1{color:#e5eee7}
+html[data-theme="dark"] .announcement-detail-flyer{background:#24382a}
+html[data-theme="dark"] .announcement-detail-text{color:#c5d4c8}
+html[data-theme="dark"] .announcement-detail-empty strong{color:#e5eee7}
+html[data-theme="dark"] .announcement-detail-empty p,html[data-theme="dark"] .announcement-detail-message{color:#aab9ad}
+html[data-theme="dark"] .admin-announcement-flyer-preview{background:#19271e;border-color:#385340}
+@media(max-width:640px){
+ .announcement-teaser-wrap{margin:7px 12px 0;padding:0;justify-content:center}
+ .store-announcement-teaser{width:min(100%,290px);min-height:42px}
+ .announcement-detail-page{padding:18px 12px 45px}
+ .announcement-detail-top{margin-bottom:12px}
+ .announcement-detail-card{padding:20px 15px;border-radius:17px}
+ .announcement-detail-flyer{max-height:68vh}
+ .admin-announcement-actions{align-items:stretch;flex-direction:column}
+ .admin-announcement-actions button{width:100%}
+}
+
+
 /* ADM catalogue: neutral charcoal palette with accessible red destructive actions. */
 html[data-theme="dark"] .commerce-panel[data-admin-panel="products"] {
   background: #1b3023;
