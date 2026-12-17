@@ -895,6 +895,49 @@ export const saveStorefrontAnnouncement = createServerFn({ method: "POST" }).val
   return { ok: true, announcements };
 });
 
+
+export const adminDeleteStorefrontAnnouncement = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const admin = await requireRole(data.token, ["admin"]);
+  const announcementId = clean(data.announcementId, 80);
+  if (!announcementId) fail("Identifiant d’annonce invalide.");
+
+  const db = await getDb();
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    const current = await client.query(
+      "select value from public.store_settings where key='store_announcement' limit 1 for update",
+    );
+    const announcements = readStorefrontAnnouncements(current.rows[0]?.value);
+    const target = announcements.find((item) => item.id === announcementId);
+    if (!target) fail("Cette annonce n’existe plus.", 404);
+
+    // Remove the exact owned flyer before committing the metadata change.
+    // If storage rejects the deletion, the database row remains intact.
+    if (target.flyerUrl) {
+      const storage = await import("./storage.server");
+      await storage.deleteAnnouncementFlyer({ publicUrl: target.flyerUrl });
+    }
+
+    const remaining = announcements.filter((item) => item.id !== announcementId);
+    const value = JSON.stringify({
+      items: remaining,
+      updatedAt: new Date().toISOString(),
+    });
+    await client.query(
+      "insert into public.store_settings(key,value,updated_by,updated_at) values('store_announcement',$1::jsonb,$2,now()) on conflict(key) do update set value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
+      [value, admin.id],
+    );
+    await client.query("commit");
+    return { ok: true, announcementId, flyerDeleted: Boolean(target.flyerUrl), announcements: remaining };
+  } catch (error) {
+    try { await client.query("rollback"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+});
+
 export const adminSaveStoreLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
   const admin = await requireRole(data.token,["admin"]);
   const latitude = Number(data.latitude);

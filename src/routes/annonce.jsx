@@ -4,10 +4,14 @@ import { ArrowLeft, Megaphone } from "lucide-react";
 import { getStorefrontSettings } from "../lib/commerce";
 
 export const Route = createFileRoute("/annonce")({
+  validateSearch: (search) => ({
+    id: typeof search.id === "string" && search.id.length <= 120 ? search.id : undefined,
+  }),
   component: AnnouncementPage,
 });
 
 function AnnouncementPage() {
+  const { id: selectedAnnouncementId } = Route.useSearch();
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -32,6 +36,11 @@ function AnnouncementPage() {
     };
   }, []);
 
+  const selectedAnnouncement = announcements.find((item) => item.id === selectedAnnouncementId);
+  const displayedAnnouncements = selectedAnnouncement
+    ? [selectedAnnouncement, ...announcements.filter((item) => item.id !== selectedAnnouncement.id)]
+    : announcements;
+
   return (
     <main className="announcement-detail-page">
       <div className="announcement-detail-top">
@@ -47,12 +56,12 @@ function AnnouncementPage() {
 
       <article className="announcement-detail-card">
         <span className="section-kicker">INFORMATION DE LA BOUTIQUE</span>
-        <h1>Annonces de Lama Market</h1>
+        <h1>{selectedAnnouncement ? "Annonce sélectionnée" : "Annonces de Lama Market"}</h1>
         {loading ? (
           <p className="announcement-detail-message" role="status">Chargement de l’annonce…</p>
-        ) : announcements.length > 0 ? (
+        ) : displayedAnnouncements.length > 0 ? (
           <div className="announcement-detail-list">
-            {announcements.map((announcement) => (
+            {displayedAnnouncements.map((announcement) => (
               <section className="announcement-detail-item" key={announcement.id || announcement.flyerUrl}>
                 <img
                   className="announcement-detail-flyer"

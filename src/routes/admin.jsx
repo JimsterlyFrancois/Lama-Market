@@ -16,7 +16,7 @@ import {
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
  adminReleaseExpiredReservations,adminListPayments,adminCreateRefund,adminUpdateRefund,
  getRefundProofUploadUrl,getRefundProofDownloadUrl,adminListNotifications,adminReconcilePendingPayments,
- getAdminStorefrontAnnouncement,getAnnouncementFlyerUploadUrl,saveStorefrontAnnouncement,
+ getAdminStorefrontAnnouncement,getAnnouncementFlyerUploadUrl,saveStorefrontAnnouncement,adminDeleteStorefrontAnnouncement,
  searchProductImages,adminImportProductImage,
 } from "../lib/commerce";
 export const Route=createFileRoute("/admin")({component:AdminPage});
@@ -390,6 +390,24 @@ function AdminPage(){
     }
    }
   }
+
+  async function deleteStoreAnnouncement(announcement){
+   const confirmed=window.confirm("Supprimer définitivement cette annonce et son flyer du stockage ? Cette action est irréversible.");
+   if(!confirmed)return;
+   setBusy(true);setMessage("");
+   try{
+    const token=await getAccessToken();
+    const result=await adminDeleteStorefrontAnnouncement({data:{token,announcementId:announcement.id}});
+    setStoreAnnouncements(result.announcements||storeAnnouncements.filter(item=>item.id!==announcement.id));
+    if(editingAnnouncementId===announcement.id)startNewAnnouncement();
+    setMessage(result.flyerDeleted
+     ?"Annonce et flyer supprimés. L’espace de stockage du flyer est libéré."
+     :"Annonce supprimée. Elle ne contenait aucun flyer à libérer.");
+    await load();
+   }catch(error){
+    setMessage(error.message||"Impossible de supprimer cette annonce et son flyer.");
+   }finally{setBusy(false);}
+  }
   async function saveAnnouncement(event){
    event.preventDefault();
    const text=storeAnnouncement.text.trim();
@@ -641,6 +659,7 @@ function AdminPage(){
         <div className="admin-announcement-item-actions">
          <button type="button" className="text-button" disabled={busy} onClick={()=>editStoreAnnouncement(item)}>Modifier</button>
          <button type="button" className="text-button" disabled={busy||(!item.isActive&&(!item.text||!item.flyerUrl))} onClick={()=>toggleStoreAnnouncement(item)}>{item.isActive?"Masquer":"Publier"}</button>
+         <button type="button" className="text-button danger-action" disabled={busy} onClick={()=>deleteStoreAnnouncement(item)}>Supprimer</button>
         </div>
        </article>)}
        {!storeAnnouncements.length&&<p className="muted-note">Aucune annonce enregistrée. Créez la première annonce ci-dessous.</p>}

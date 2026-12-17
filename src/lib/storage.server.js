@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = "product-images";
@@ -254,6 +254,40 @@ export async function createAnnouncementFlyerUpload({ contentType, size }) {
     publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key,
     headers: { "Content-Type": contentType },
   };
+}
+
+
+/** Delete only a flyer created for a Lama Market storefront announcement. */
+export async function deleteAnnouncementFlyer({ publicUrl }) {
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
+  const region = process.env.AWS_REGION || "us-east-2";
+  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
+    throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
+  }
+
+  const publicPrefix = endpoint.replace(/\/$/, "") + "/" + BUCKET + "/";
+  const url = String(publicUrl || "");
+  if (!url.startsWith(publicPrefix)) {
+    throw new Error("Ce fichier ne provient pas du stockage des annonces Lama Market.");
+  }
+
+  const key = url.slice(publicPrefix.length);
+  const allowedKey = /^site\/announcements\/lama-market-announcement-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(gif|png|jpe?g|webp)$/i;
+  if (!allowedKey.test(key)) {
+    throw new Error("Le chemin du flyer à supprimer n’est pas autorisé.");
+  }
+
+  const client = new S3Client({
+    region,
+    endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    },
+  });
+  await client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+  return { deleted: true };
 }
 
 /** Private evidence files for assigned deliveries. */
