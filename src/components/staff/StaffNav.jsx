@@ -4,7 +4,7 @@ export default function StaffNav({ access }) {
     { id: "staff-orders", label: "Commandes", roles: ["admin", "manager", "cashier", "fulfillment"] },
     { id: "staff-stock", label: "Inventaire", roles: ["admin", "manager", "inventory"] },
     { id: "staff-payments", label: "Paiements", roles: ["admin", "manager", "cashier"] },
-    { id: "staff-team", label: "Équipe", roles: ["admin"] },
+    { id: "staff-catalog", label: "Catalogue", roles: ["catalog_editor"] },
   ].filter(item => item.roles.includes(role));
 
   if (!allowed.length) return null;
