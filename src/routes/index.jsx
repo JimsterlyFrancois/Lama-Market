@@ -40,7 +40,9 @@ function HomePage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [coverUrl, setCoverUrl] = useState("");
-  const [announcement, setAnnouncement] = useState(null);
+  const [announcements, setAnnouncements] = useState([]);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const [announcementPaused, setAnnouncementPaused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -64,14 +66,17 @@ function HomePage() {
       setCategories(result.categories ?? []);
       setCoverUrl(appearance.heroCoverUrl || "");
       setStoreLocation(appearance.storeLocation || null);
-      setAnnouncement(appearance.announcement || null);
+      const activeAnnouncements = Array.isArray(appearance.announcements)
+        ? appearance.announcements
+        : appearance.announcement ? [appearance.announcement] : [];
+      setAnnouncements(activeAnnouncements.filter((item) => item?.isActive && item?.text && item?.flyerUrl));
     } catch (loadError) {
       // Never expose database or infrastructure diagnostics in the public storefront.
       setError(true);
       setProducts([]);
       setCategories([]);
       setCoverUrl("");
-      setAnnouncement(null);
+      setAnnouncements([]);
     } finally {
       setLoading(false);
     }
@@ -126,7 +131,22 @@ function HomePage() {
     return () => window.clearTimeout(retryTimer);
   }, [error, isOnline]);
 
-  useRealtimeSync(loadProducts);
+  useEffect(() => {
+    setAnnouncementIndex(0);
+  }, [announcements.length]);
+
+  useEffect(() => {
+    if (announcements.length < 2 || announcementPaused) return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const rotation = window.setInterval(() => {
+      if (!document.hidden) {
+        setAnnouncementIndex((current) => (current + 1) % announcements.length);
+      }
+    }, 9000);
+    return () => window.clearInterval(rotation);
+  }, [announcements.length, announcementPaused]);
+
+    useRealtimeSync(loadProducts);
 
   const visibleProducts = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("fr");
@@ -168,18 +188,39 @@ function HomePage() {
         </div>
       </header>
 
-      {announcement?.isActive && announcement.text && announcement.flyerUrl && (
-        <div className="announcement-teaser-wrap">
-          <Link to="/annonce" className="store-announcement-teaser" aria-label="Ouvrir l’annonce Lama Market">
-            <img src={announcement.flyerUrl} alt="" loading="lazy" />
-            <span className="store-announcement-teaser-copy">
-              <small>Annonce Lama Market</small>
-              <strong>{announcement.text}</strong>
-            </span>
-            <ChevronRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
-      )}
+      {announcements.length > 0 && (() => {
+        const currentAnnouncement = announcements[announcementIndex % announcements.length];
+        return (
+          <div
+            className="store-announcement-float"
+            onMouseEnter={() => setAnnouncementPaused(true)}
+            onMouseLeave={() => setAnnouncementPaused(false)}
+            onFocus={() => setAnnouncementPaused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setAnnouncementPaused(false);
+            }}
+          >
+            <Link to="/annonce" className="store-announcement-teaser" aria-label="Ouvrir les annonces de Lama Market" aria-live="off">
+              <img src={currentAnnouncement.flyerUrl} alt="" loading="lazy" />
+              <span className="store-announcement-teaser-copy">
+                <small>Annonce {announcements.length > 1 ? (announcementIndex + 1) + " / " + announcements.length : "Lama Market"}</small>
+                <strong>{currentAnnouncement.text}</strong>
+              </span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </Link>
+            {announcements.length > 1 && (
+              <button
+                type="button"
+                className="store-announcement-next"
+                aria-label="Afficher l’annonce suivante"
+                onClick={() => setAnnouncementIndex((current) => (current + 1) % announcements.length)}
+              >
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       <section className="hero">
         <div className="hero-copy">
