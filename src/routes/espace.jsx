@@ -17,7 +17,7 @@ function WorkspaceRedirect() {
         const access = await getMyAccessContext({ data: { token } });
         if (!active) return;
         if (access.primaryRole === "customer") {
-          await navigate({ to: "/compte", replace: true });
+          await navigate({ to: "/", replace: true });
           return;
         }
         await navigate({ to: access.destination || "/compte", replace: true });

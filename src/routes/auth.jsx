@@ -18,8 +18,8 @@ function AuthPage(){
   const request=(async()=>{
    const token=await getAccessToken();
    const access=await getMyAccessContext({data:{token}});
-   // Keep the administrator in the dedicated management workspace.
-   await navigate({to:access.primaryRole==="admin"?"/admin":"/compte",replace:true});
+   // Follow the destination resolved by the server for this account.
+   await navigate({to:access.destination||"/",replace:true});
   })();
   workspaceRequest.current=request;
   try{return await request;}

@@ -1464,7 +1464,7 @@ export const getMyAccessContext = createServerFn({ method: "GET" }).validator((d
       [user.id],
     );
   }
-  return { destination: "/compte", primaryRole: "customer" };
+  return { destination: "/", primaryRole: "customer" };
 });
 
 function slugifyCategory(value) {

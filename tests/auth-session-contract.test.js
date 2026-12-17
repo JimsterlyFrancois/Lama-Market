@@ -26,7 +26,7 @@ test("P0: login cannot launch duplicate workspace redirects", async () => {
   const auth = await read("../src/routes/auth.jsx");
   assert.match(auth, /useRef/);
   assert.match(auth, /workspaceRequest/);
-  assert.match(auth, /access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
+  assert.ok(auth.includes('navigate({to:access.destination||"/",replace:true})'));
 });
 
 test("P1: Lama Market supports light and dark modes and remembers the selection", async () => {
