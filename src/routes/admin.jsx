@@ -11,7 +11,7 @@ import {
  adminUpdateProduct,adminArchiveProduct,getStorefrontSettings,getCoverImageUploadUrl,saveStorefrontCover,
  adminListCategories,adminUpsertCategory,adminArchiveCategory,adminListCustomers,getAdminFieldCouriers,
  adminListDailyRouteReports,adminGetDailyRouteReportDownloadUrl,adminGetDeliveryRoutePdfDownloadUrl,adminSaveStoreLocation,
- adminListStaff,adminAddStaff,adminUpdateStaff,
+ adminListStaff,adminAddStaff,adminUpdateStaff,adminRemoveStaff,
  adminListCoupons,adminUpsertCoupon,adminArchiveCoupon,adminAddProductImage,
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
  adminReleaseExpiredReservations,adminListPayments,adminCreateRefund,adminUpdateRefund,
@@ -61,6 +61,7 @@ function AdminPage(){
  const [payments,setPayments]=useState([]),[adminNotifications,setAdminNotifications]=useState([]);
  const [reconcileResult,setReconcileResult]=useState(null);
  const [newStaff,setNewStaff]=useState(emptyStaff);
+ const [staffRoleDrafts,setStaffRoleDrafts]=useState({});
  const [message,setMessage]=useState("Chargement du tableau de bord…"),[busy,setBusy]=useState(false),[coverUrl,setCoverUrl]=useState("");
  const [loadWarning,setLoadWarning]=useState(false);
  const [product,setProduct]=useState(emptyProduct),[zone,setZone]=useState(emptyZone),[courier,setCourier]=useState(emptyCourier);
@@ -533,11 +534,20 @@ function AdminPage(){
  async function createCourier(e){e.preventDefault();const ok=await act(adminCreateCourier,courier);if(ok)setCourier(emptyCourier);}
  async function createStaff(e){
   e.preventDefault();
-  const ok=await act(adminAddStaff,newStaff,"Membre de l'équipe autorisé.");
+  const ok=await act(adminAddStaff,newStaff,"Membre ajouté à l'équipe. Ses anciennes sessions ont été révoquées ; une reconnexion est nécessaire.");
   if(ok)setNewStaff(emptyStaff);
  }
  async function updateStaff(person,changes){
-  await act(adminUpdateStaff,{userId:person.user_id,staffRole:changes.staffRole||person.staff_role,isActive:changes.isActive??person.is_active},"Responsabilités de l'employé mises à jour.");
+  if(changes.isActive===false && person.is_active && !window.confirm("Bloquer l'accès de "+person.display_name+" ? Toutes ses sessions Lama Market seront révoquées. La personne devra se reconnecter après une éventuelle réactivation."))return;
+  const role=changes.staffRole??person.staff_role;
+  const isActive=changes.isActive??person.is_active;
+  const ok=await act(adminUpdateStaff,{userId:person.user_id,staffRole:role,isActive},"Responsabilité et accès mis à jour. Toutes les sessions de ce membre ont été révoquées ; une reconnexion est nécessaire.");
+  if(ok && changes.staffRole)setStaffRoleDrafts(current=>{const next={...current};delete next[person.user_id];return next;});
+ }
+ async function removeStaff(person){
+  if(!window.confirm("Retirer "+person.display_name+" de l'équipe Lama Market ? Son accès d'équipe sera révoqué. Son compte client, ses commandes et son historique seront conservés."))return;
+  const ok=await act(adminRemoveStaff,{userId:person.user_id},"Membre retiré de l'équipe. Son compte et ses données historiques sont conservés.");
+  if(ok)setStaffRoleDrafts(current=>{const next={...current};delete next[person.user_id];return next;});
  }
  async function saveCategory(e){
   e.preventDefault();const ok=await act(adminUpsertCategory,{...category,originalSlug:editingCategory||undefined,sortOrder:Number(category.sortOrder)},"Catégorie enregistrée.");
@@ -837,7 +847,7 @@ function AdminPage(){
 
     <section className="commerce-panel" data-admin-panel="team" hidden={activeTab!=="team"}>
      <h2>Gestion des employés et responsabilités</h2>
-     <p className="muted-note">La personne doit d'abord créer son compte Lama Market. Après nomination, elle ne voit que l'espace lié à sa responsabilité. Vous pouvez modifier cette responsabilité à tout moment.</p>
+     <p className="muted-note">Après nomination, chaque membre accède uniquement à l'espace lié à sa tâche. Vous pouvez enregistrer une nouvelle tâche, bloquer immédiatement ses sessions ou le retirer de l'équipe. Le compte Lama Market et l'historique commercial restent conservés. Chaque intervention est inscrite au journal d'administration.</p>
      <form className="account-form" onSubmit={createStaff}>
       <div className="form-two">
        <label>E-mail du compte<input type="email" required value={newStaff.email} onChange={e=>setNewStaff({...newStaff,email:e.target.value})}/></label>
@@ -846,17 +856,21 @@ function AdminPage(){
       <div className="form-two">
        <label>Téléphone<input value={newStaff.phone} onChange={e=>setNewStaff({...newStaff,phone:e.target.value})}/></label>
        <label>Responsabilité<select value={newStaff.staffRole} onChange={e=>setNewStaff({...newStaff,staffRole:e.target.value})}>
-        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor">Publication · création de produits</option>
+        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · non activée dans la base de production</option>
        </select></label>
       </div>
       <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
      </form>
-     {staff.map(person=><div className="table-line" key={person.user_id}>
-      <span><strong>{person.display_name}</strong><small>{person.email} · {person.phone||"Sans téléphone"}</small></span>
-      <select value={person.staff_role} disabled={busy} aria-label={`Responsabilité de ${person.display_name}`} onChange={e=>updateStaff(person,{staffRole:e.target.value})}>
-       <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor">Publication · création de produits</option>
-      </select>
-      <button className="text-button" disabled={busy} onClick={()=>updateStaff(person,{isActive:!person.is_active})}>{person.is_active?"Désactiver":"Réactiver"}</button>
+     {staff.map(person=><div className="table-line staff-member-line" key={person.user_id}>
+      <span className="staff-member-identity"><strong>{person.display_name}</strong><small>{person.email} · {person.phone||"Sans téléphone"}</small><small className={person.is_active?"staff-member-active":"staff-member-blocked"}>{person.is_active?"Accès actif":"Accès bloqué"}</small></span>
+      <div className="staff-member-actions">
+       <select value={staffRoleDrafts[person.user_id]??person.staff_role} disabled={busy} aria-label={`Nouvelle tâche de ${person.display_name}`} onChange={e=>setStaffRoleDrafts(current=>({...current,[person.user_id]:e.target.value}))}>
+        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · non activée dans la base de production</option>
+       </select>
+       <button className="text-button" disabled={busy||(staffRoleDrafts[person.user_id]??person.staff_role)===person.staff_role} onClick={()=>updateStaff(person,{staffRole:staffRoleDrafts[person.user_id]})}>Enregistrer la tâche</button>
+       <button className="text-button" disabled={busy} onClick={()=>updateStaff(person,{isActive:!person.is_active})}>{person.is_active?"Bloquer l'accès":"Réactiver l'accès"}</button>
+       <button className="text-button staff-remove-button" disabled={busy} onClick={()=>removeStaff(person)}>Retirer de l'équipe</button>
+      </div>
      </div>)}
      {!staff.length&&<p className="muted-note">Aucun employé autorisé pour le moment.</p>}
     </section>
