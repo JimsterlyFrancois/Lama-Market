@@ -24,7 +24,7 @@ test("staff workspace returns only role-appropriate order and payment data", asy
   assert.ok(cashQueue.includes("p.status='pending'"));
   assert.ok(cashQueue.includes("o.payment_status='cash_due'"));
   assert.ok(cashQueue.includes("order by p.created_at asc"));
-  assert.doesNotMatch(cashQueue, /limit \\d+/);
+  assert.ok(!cashQueue.includes("limit "));
   assert.ok(workspace.includes("cashQueue: sections.cashQueue.value"));
   assert.match(workspace, /capabilities/);
 });
