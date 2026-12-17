@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  adminAddProductImage, adminImportProductImage, deleteCatalogProductDraft,
+  adminImportProductImage, catalogSetPrimaryProductImage, deleteCatalogProductDraft,
   getCatalogPublicationWorkspace, publishCatalogProductDraft, saveCatalogProductDraft,
   searchProductImages, updateCatalogPublishedProduct,
 } from "../../lib/commerce";
@@ -141,7 +141,11 @@ export default function CatalogWorkspace() {
       const token=await getAccessToken();
       await updateCatalogPublishedProduct({data:{token,productId:editingProduct.id,...editForm}});
       if(editImage?.imageKey){
-        await adminAddProductImage({data:{token,productId:editingProduct.id,storageKey:editImage.imageKey,altText:editForm.name,isPrimary:true}});
+        await catalogSetPrimaryProductImage({data:{
+          token,productId:editingProduct.id,storageKey:editImage.imageKey,altText:editForm.name,
+          sourceUrl:editImage.imageSourceUrl,creatorName:editImage.imageCreator,
+          license:editImage.imageLicense,licenseUrl:editImage.imageLicenseUrl,
+        }});
       }
       setEditingProduct(null);setEditForm(null);setEditImage(null);setResults([]);
       await loadWorkspace();setNotice("Fiche mise à jour. Les quantités de stock restent gérées par l'inventaire.");
