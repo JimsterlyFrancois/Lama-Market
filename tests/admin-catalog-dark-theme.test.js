@@ -4,12 +4,12 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("ADM catalogue dark theme uses neutral charcoal surfaces and gray separators", async () => {
+test("ADM catalogue dark theme uses deep green product surfaces and gray separators", async () => {
   const css = await read("../src/styles/app.css");
-  assert.match(css, /html\[data-theme="dark"\] \.commerce-panel\[data-admin-panel="products"\] \{\s*background: #1b2127/);
-  assert.match(css, /\.admin-product-card \{\s*background: #20272e/);
+  assert.match(css, /html\[data-theme="dark"\] \.commerce-panel\[data-admin-panel="products"\] \{\s*background: #1b3023/);
+  assert.match(css, /\.admin-product-card \{\s*background: #19271e/);
   assert.match(css, /\.admin-product-line \{[\s\S]*border-bottom: 1px solid #46505a/);
-  assert.match(css, /\.admin-gallery-item \{\s*background: #272f37/);
+  assert.match(css, /\.admin-gallery-item \{\s*background: #22352a/);
   assert.match(css, /\.admin-product-gallery > label \{\s*background: #20272e/);
   assert.match(css, /\.admin-product-info strong \{\s*color: #f0f2f4/);
   assert.match(css, /\.admin-product-info small \{\s*color: #b8c1c9/);
