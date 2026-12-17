@@ -42,16 +42,24 @@ export async function requireUser(token) {
   const db = getDb();
   const accessState = await db.query(
     `select
+       (select email from neon_auth."user" where id=$1) as account_email,
        (select created_at from public.audit_logs where entity_type='staff_member' and entity_id=$1 and action='staff_access_revoked' order by created_at desc limit 1) as revoked_at,
        (select is_active from public.staff_members where user_id=$1) as staff_active`,
     [payload.sub],
   );
-  if (accessState.rows[0]?.staff_active === false) {
+  // The configured owner/admin identity must never be treated as an ordinary
+  // staff member, even before its admin role has been materialized.
+  const configuredAdminEmail = process.env.LAMA_MARKET_ADMIN_EMAIL?.trim().toLowerCase();
+  const isConfiguredAdmin = Boolean(
+    configuredAdminEmail &&
+    accessState.rows[0]?.account_email?.toLowerCase() === configuredAdminEmail
+  );
+  if (!isConfiguredAdmin && accessState.rows[0]?.staff_active === false) {
     const error = new Error("L'accès à l'équipe est bloqué. Contactez l'administrateur pour le rétablir.");
     error.status = 401;
     throw error;
   }
-  const revokedAt = accessState.rows[0]?.revoked_at;
+  const revokedAt = isConfiguredAdmin ? null : accessState.rows[0]?.revoked_at;
   if (revokedAt) {
     const issuedAt = Number(payload.iat);
     const revokedAtSeconds = Math.floor(new Date(revokedAt).getTime() / 1000);
