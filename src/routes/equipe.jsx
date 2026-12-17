@@ -6,7 +6,7 @@ import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import CatalogWorkspace from "../components/staff/CatalogWorkspace";
 import {
-  getStaffWorkspace, adminListStaff, adminAddStaff, adminUpdateStaff,
+  getStaffWorkspace, getMyAccessContext, adminListStaff, adminAddStaff, adminUpdateStaff,
   staffUpdateOrderStatus, staffAdjustStock,
 } from "../lib/commerce";
 
@@ -90,6 +90,20 @@ function StaffPage() {
           return true;
         }
       } catch (error) {
+        if (error?.status === 403) {
+          setWorkspace(null);
+          setTeam([]);
+          setLoadWarning(false);
+          setNotice("Votre autorisation d’équipe n’est plus active. Ouverture de votre espace personnel.");
+          try {
+            const token = await getAccessToken();
+            const access = await getMyAccessContext({ data: { token } });
+            window.location.assign(access.destination || "/compte");
+          } catch {
+            window.location.assign("/compte");
+          }
+          return false;
+        }
         setNotice(workspace
           ? "La connexion a échoué pendant l'actualisation. Les informations déjà affichées restent disponibles."
           : "Votre espace de travail ne répond pas pour le moment. Vos comptes et vos données restent inchangés. Réessayez sans vous déconnecter.");
