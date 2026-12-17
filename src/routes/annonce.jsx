@@ -8,7 +8,7 @@ export const Route = createFileRoute("/annonce")({
 });
 
 function AnnouncementPage() {
-  const [announcement, setAnnouncement] = useState(null);
+  const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -16,7 +16,10 @@ function AnnouncementPage() {
     let current = true;
     getStorefrontSettings()
       .then((settings) => {
-        if (current) setAnnouncement(settings.announcement || null);
+        const saved = Array.isArray(settings.announcements)
+          ? settings.announcements
+          : settings.announcement ? [settings.announcement] : [];
+        if (current) setAnnouncements(saved.filter((item) => item?.isActive && item?.text && item?.flyerUrl));
       })
       .catch(() => {
         if (current) setUnavailable(true);
@@ -44,18 +47,23 @@ function AnnouncementPage() {
 
       <article className="announcement-detail-card">
         <span className="section-kicker">INFORMATION DE LA BOUTIQUE</span>
-        <h1>Annonce Lama Market</h1>
+        <h1>Annonces de Lama Market</h1>
         {loading ? (
           <p className="announcement-detail-message" role="status">Chargement de l’annonce…</p>
-        ) : announcement?.isActive && announcement.text && announcement.flyerUrl ? (
-          <>
-            <img
-              className="announcement-detail-flyer"
-              src={announcement.flyerUrl}
-              alt="Flyer publié par Lama Market"
-            />
-            <p className="announcement-detail-text">{announcement.text}</p>
-          </>
+        ) : announcements.length > 0 ? (
+          <div className="announcement-detail-list">
+            {announcements.map((announcement) => (
+              <section className="announcement-detail-item" key={announcement.id || announcement.flyerUrl}>
+                <img
+                  className="announcement-detail-flyer"
+                  src={announcement.flyerUrl}
+                  alt="Flyer publié par Lama Market"
+                  loading="lazy"
+                />
+                <p className="announcement-detail-text">{announcement.text}</p>
+              </section>
+            ))}
+          </div>
         ) : (
           <div className="announcement-detail-empty">
             <Megaphone size={30} aria-hidden="true" />
