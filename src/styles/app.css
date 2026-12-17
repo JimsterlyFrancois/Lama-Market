@@ -1765,3 +1765,31 @@ html[data-theme="dark"] .staff-order-board-card-bottom > strong {
  .staff-member-actions{width:100%;justify-content:flex-start}
  .staff-member-actions select{min-width:100%;max-width:100%}
 }
+
+
+/* Operational details reserved for order preparation staff */
+.staff-order-operational-info{display:grid;gap:5px;margin-top:10px;padding:10px;border:1px solid var(--border,#dfe7dc);border-radius:9px;background:var(--surface-muted,#f5f8f2);color:var(--text,#294333);font-size:10px;overflow-wrap:anywhere}
+.staff-order-operational-info strong{font-size:11px}
+.staff-order-operational-info small{color:var(--muted,#71816f);line-height:1.45}
+.staff-order-internal-note{display:grid;gap:5px;margin-top:10px;color:var(--muted,#71816f);font-size:10px;font-weight:700}
+.staff-order-internal-note textarea{width:100%;min-height:54px;padding:8px 10px;border:1px solid var(--border,#dfe7dc);border-radius:8px;background:var(--surface,#fff);color:var(--text,#294333);font:inherit;font-size:11px;resize:vertical}
+html[data-theme="dark"] .staff-order-operational-info{border-color:#3e5144;background:#202e24;color:#e5eee7}
+html[data-theme="dark"] .staff-order-internal-note textarea{border-color:#48584c;background:#151e18;color:#e5eee7}
+
+/* Courier mission management */
+.courier-workspace-tools{display:grid;gap:12px;margin-bottom:14px}
+.courier-workspace-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.courier-workspace-metrics article{display:grid;gap:5px;padding:13px;border:1px solid var(--border,#dfe7dc);border-radius:11px;background:var(--surface,#fff)}
+.courier-workspace-metrics small{color:var(--muted,#71816f);font-size:10px}
+.courier-workspace-metrics strong{font-size:22px;color:var(--text,#243a2c);font-variant-numeric:tabular-nums}
+.courier-workspace-filters{display:flex;gap:7px;overflow-x:auto;padding:2px 0 5px}
+.courier-workspace-filters button{min-height:38px;padding:8px 12px;border:1px solid var(--border,#dfe7dc);border-radius:9px;background:var(--surface,#fff);color:var(--text,#294333);font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}
+.courier-workspace-filters button.is-active{border-color:#6f9854;background:#edf4e8;color:#244b32}
+.courier-workspace-search{display:grid;gap:6px;max-width:500px;color:var(--muted,#71816f);font-size:11px;font-weight:700}
+.courier-workspace-search input{width:100%;min-height:40px;padding:9px 11px;border:1px solid var(--border,#dfe7dc);border-radius:9px;background:var(--surface,#fff);color:var(--text,#294333);font:inherit;font-size:12px}
+html[data-theme="dark"] .courier-workspace-metrics article{border-color:#3e5144;background:#1a2720}
+html[data-theme="dark"] .courier-workspace-metrics strong{color:#e5eee7}
+html[data-theme="dark"] .courier-workspace-filters button{border-color:#3e5144;background:#1a2720;color:#e5eee7}
+html[data-theme="dark"] .courier-workspace-filters button.is-active{border-color:#78975e;background:#263a2c}
+html[data-theme="dark"] .courier-workspace-search input{border-color:#48584c;background:#151e18;color:#e5eee7}
+@media(max-width:560px){.courier-workspace-metrics{grid-template-columns:1fr 1fr}.courier-workspace-metrics article:last-child{grid-column:1/-1}}
