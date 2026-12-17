@@ -856,7 +856,7 @@ function AdminPage(){
       <div className="form-two">
        <label>Téléphone<input value={newStaff.phone} onChange={e=>setNewStaff({...newStaff,phone:e.target.value})}/></label>
        <label>Responsabilité<select value={newStaff.staffRole} onChange={e=>setNewStaff({...newStaff,staffRole:e.target.value})}>
-        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · non activée dans la base de production</option>
+        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · création de produits (non activée dans la base de production)</option>
        </select></label>
       </div>
       <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
@@ -865,7 +865,7 @@ function AdminPage(){
       <span className="staff-member-identity"><strong>{person.display_name}</strong><small>{person.email} · {person.phone||"Sans téléphone"}</small><small className={person.is_active?"staff-member-active":"staff-member-blocked"}>{person.is_active?"Accès actif":"Accès bloqué"}</small></span>
       <div className="staff-member-actions">
        <select value={staffRoleDrafts[person.user_id]??person.staff_role} disabled={busy} aria-label={`Nouvelle tâche de ${person.display_name}`} onChange={e=>setStaffRoleDrafts(current=>({...current,[person.user_id]:e.target.value}))}>
-        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · non activée dans la base de production</option>
+        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor" disabled>Publication · création de produits (non activée dans la base de production)</option>
        </select>
        <button className="text-button" disabled={busy||(staffRoleDrafts[person.user_id]??person.staff_role)===person.staff_role} onClick={()=>updateStaff(person,{staffRole:staffRoleDrafts[person.user_id]})}>Enregistrer la tâche</button>
        <button className="text-button" disabled={busy} onClick={()=>updateStaff(person,{isActive:!person.is_active})}>{person.is_active?"Bloquer l'accès":"Réactiver l'accès"}</button>

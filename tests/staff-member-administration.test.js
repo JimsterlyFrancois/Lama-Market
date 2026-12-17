@@ -42,9 +42,9 @@ test("removing a team member preserves the Lama Market account and business hist
   assert.doesNotMatch(remove, /delete from public\.(orders|products|payments|stock_movements)/);
 });
 
-test("task assignment is limited to roles supported by the live staff table", async () => {
+test("the publication role remains in server logic but is not assignable until its production migration is applied", async () => {
   const commerce = await read("../src/lib/commerce.js");
   const admin = await read("../src/routes/admin.jsx");
-  assert.match(commerce, /\["manager","cashier","inventory","fulfillment"\]\.includes\(role\)/);
-  assert.match(admin, /Publication · non activée dans la base de production/);
+  assert.match(commerce, /\["manager","cashier","inventory","fulfillment","catalog_editor"\]\.includes\(role\)/);
+  assert.match(admin, /value="catalog_editor" disabled>Publication · création de produits \(non activée dans la base de production\)/);
 });

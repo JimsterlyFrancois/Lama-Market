@@ -1150,7 +1150,7 @@ export const adminAddStaff = createServerFn({ method: "POST" }).validator((data)
   const email = clean(data.email, 254).toLowerCase();
   const displayName = clean(data.displayName, 120);
   const role = clean(data.staffRole, 30);
-  if (!email || !displayName || !["manager","cashier","inventory","fulfillment"].includes(role)) fail("E-mail, nom et fonction valides requis.");
+  if (!email || !displayName || !["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("E-mail, nom et fonction valides requis.");
   const db = await getDb();
   const client = await db.connect();
   try {
@@ -1185,7 +1185,7 @@ export const adminUpdateStaff = createServerFn({ method: "POST" }).validator((da
   const userId = clean(data.userId, 36);
   const role = clean(data.staffRole, 30);
   if (!/^[0-9a-f-]{36}$/i.test(userId)) fail("Membre invalide.");
-  if (!["manager","cashier","inventory","fulfillment"].includes(role)) fail("Fonction invalide ou non disponible dans la base de production.");
+  if (!["manager","cashier","inventory","fulfillment","catalog_editor"].includes(role)) fail("Fonction invalide ou non disponible dans la base de production.");
   if (typeof data.isActive !== "boolean") fail("Le statut d'accès doit être précisé.");
   const db = await getDb();
   const client = await db.connect();
