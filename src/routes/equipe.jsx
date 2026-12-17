@@ -279,7 +279,7 @@ function StaffPage() {
             onCollect={paymentId => act(staffCollectCashPayment, { paymentId })}
           />}
 
-          {canSeePayments && role !== "cashier" && <section id="staff-payments" className="commerce-panel staff-section">
+          {canSeePayments && role !== "cashier" && role !== "manager" && <section id="staff-payments" className="commerce-panel staff-section">
             <div className="staff-section-heading"><div><span className="section-kicker">SUIVI FINANCIER</span><h2>Derniers paiements</h2></div></div>
             <div className="staff-payment-list">
               {workspace.payments.map(payment => <div className="staff-payment-row" key={payment.id}>
