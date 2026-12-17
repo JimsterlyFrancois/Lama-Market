@@ -64,7 +64,7 @@ test("catalog editor can update commercial fields but cannot change inventory qu
   assert.match(api, /'catalog_product_updated','product'/);
   assert.match(component, /Catalogue publié/);
   assert.match(component, /updateCatalogPublishedProduct/);
-  assert.match(component, /adminAddProductImage/);
+  assert.match(component, /catalogSetPrimaryProductImage/);
   assert.match(component, /Brouillons/);
   assert.doesNotMatch(component, /Stock initial</);
   assert.match(component, /L'équipe d'inventaire gère les quantités/);
