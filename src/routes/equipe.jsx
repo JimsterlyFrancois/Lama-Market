@@ -85,9 +85,9 @@ function StaffPage() {
           try {
             const token = await getAccessToken();
             const access = await getMyAccessContext({ data: { token } });
-            window.location.assign(access.destination || "/compte");
+            window.location.assign(access.destination || "/");
           } catch {
-            window.location.assign("/compte");
+            window.location.assign("/");
           }
           return false;
         }
