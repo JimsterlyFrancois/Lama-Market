@@ -124,3 +124,14 @@ test("the order workspace provides a searchable preparation board by order statu
   assert.match(css, /\.staff-order-board/);
   assert.match(css, /@media \(max-width: 620px\)[\s\S]*?\.staff-order-board/);
 });
+
+
+test("a revoked staff member loses the cached workspace and returns to their current access destination", async () => {
+  const team = await read("../src/routes/equipe.jsx");
+
+  assert.match(team, /if \\(error\\?\\.status === 403\\)/);
+  assert.match(team, /setWorkspace\\(null\\)/);
+  assert.match(team, /setTeam\\(\\[\\]\\)/);
+  assert.match(team, /getMyAccessContext/);
+  assert.match(team, /window\\.location\\.assign\\(access\\.destination \\|\\| "\\/compte"\\)/);
+});
