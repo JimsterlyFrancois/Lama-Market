@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   adminImportProductImage, deleteCatalogProductDraft,
   getCatalogPublicationWorkspace, publishCatalogProductDraft, saveCatalogProductDraft,
@@ -20,15 +20,21 @@ export default function CatalogWorkspace() {
   const [draft,setDraft]=useState(emptyDraft),[draftId,setDraftId]=useState("");
   const [categories,setCategories]=useState([]),[savedDrafts,setSavedDrafts]=useState([]),[products,setProducts]=useState([]);
   const [publishedSearch,setPublishedSearch]=useState(""),[publishedFilter,setPublishedFilter]=useState("all");
+  const [productsPage,setProductsPage]=useState(1),[productsTotal,setProductsTotal]=useState(0),[productsPageSize,setProductsPageSize]=useState(30);
   const [editingProduct,setEditingProduct]=useState(null),[editForm,setEditForm]=useState(null),[editImage,setEditImage]=useState(null);
   const [results,setResults]=useState([]),[resultPage,setResultPage]=useState(1),[resultTotal,setResultTotal]=useState(0),[imageTarget,setImageTarget]=useState("draft");
   const [busy,setBusy]=useState(false),[searchBusy,setSearchBusy]=useState(false),[loading,setLoading]=useState(true),[notice,setNotice]=useState(""),[error,setError]=useState("");
 
-  async function loadWorkspace() {
+  async function loadWorkspace(options={}) {
+    const page=options.page??productsPage;
+    const query=options.query??publishedSearch;
+    const filter=options.filter??publishedFilter;
     try {
       const token=await getAccessToken();
-      const data=await getCatalogPublicationWorkspace({data:{token}});
-      setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);setError("");
+      const data=await getCatalogPublicationWorkspace({data:{token,page,query,status:filter}});
+      setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);
+      setProductsPage(data.productsPage||page);setProductsTotal(Number(data.productsTotal)||0);
+      setProductsPageSize(data.productsPageSize||30);setError("");
       return true;
     } catch(cause) {
       setError(cause.message||"Impossible de charger l'espace catalogue.");
@@ -40,9 +46,11 @@ export default function CatalogWorkspace() {
     (async()=>{
       try {
         const token=await getAccessToken();
-        const data=await getCatalogPublicationWorkspace({data:{token}});
+        const data=await getCatalogPublicationWorkspace({data:{token,page:1,query:"",status:"all"}});
         if(!active)return;
-        setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);setError("");
+        setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);
+        setProductsPage(data.productsPage||1);setProductsTotal(Number(data.productsTotal)||0);
+        setProductsPageSize(data.productsPageSize||30);setError("");
       } catch(cause) {
         if(active)setError(cause.message||"Impossible de charger l'espace catalogue.");
       } finally { if(active)setLoading(false); }
@@ -50,14 +58,7 @@ export default function CatalogWorkspace() {
     return ()=>{active=false;};
   },[]);
 
-  const visibleProducts=useMemo(()=>{
-    const query=publishedSearch.trim().toLocaleLowerCase("fr");
-    return products.filter(product=>{
-      const matchesQuery=!query||String(product.name||"").toLocaleLowerCase("fr").includes(query)||String(product.category||"").toLocaleLowerCase("fr").includes(query);
-      const matchesFilter=publishedFilter==="all"||(publishedFilter==="active"&&product.is_active)||(publishedFilter==="inactive"&&!product.is_active);
-      return matchesQuery&&matchesFilter;
-    });
-  },[products,publishedSearch,publishedFilter]);
+  const visibleProducts=products;
 
   function updateDraft(field,value){setDraft(current=>({...current,[field]:value}));}
   function updateEdit(field,value){setEditForm(current=>({...current,[field]:value}));}
@@ -119,7 +120,8 @@ export default function CatalogWorkspace() {
       const saved=await saveCatalogProductDraft({data:{token,draftId:draftId||null,payload:{...draft,stock:"0",lowStockThreshold:"5"}}});
       await publishCatalogProductDraft({data:{token,draftId:saved.id}});
       setDraft(emptyDraft);setDraftId("");setResults([]);setResultPage(1);
-      await loadWorkspace();setActiveTab("published");
+      setPublishedSearch("");setPublishedFilter("all");setProductsPage(1);
+      await loadWorkspace({page:1,query:"",filter:"all"});setActiveTab("published");
       setNotice("Fiche publiée. Le stock initial est à zéro ; l'équipe d'inventaire pourra le renseigner.");
     } catch(cause){setError(cause.message||"La publication a échoué. Le brouillon est conservé.");}
     finally{setBusy(false);}
@@ -214,10 +216,19 @@ export default function CatalogWorkspace() {
           </div>
         ):(
           <>
-            <div className="catalog-toolbar"><label>Rechercher un produit<input type="search" value={publishedSearch} onChange={event=>setPublishedSearch(event.target.value)} placeholder="Nom ou catégorie"/></label><label>État<select value={publishedFilter} onChange={event=>setPublishedFilter(event.target.value)}><option value="all">Tous</option><option value="active">Actifs</option><option value="inactive">Masqués</option></select></label></div>
+            <form className="catalog-toolbar" onSubmit={event=>{event.preventDefault();void loadWorkspace({page:1,query:publishedSearch,filter:publishedFilter});}}>
+              <label>Rechercher un produit<input type="search" value={publishedSearch} onChange={event=>setPublishedSearch(event.target.value)} placeholder="Nom ou catégorie"/></label>
+              <label>État<select value={publishedFilter} onChange={event=>{const filter=event.target.value;setPublishedFilter(filter);void loadWorkspace({page:1,query:publishedSearch,filter});}}><option value="all">Tous</option><option value="active">Actifs</option><option value="inactive">Masqués</option></select></label>
+              <button type="submit" className="text-button" disabled={busy}>Rechercher</button>
+            </form>
             <div className="catalog-published-list">
               {visibleProducts.map(product=><article className="catalog-list-row catalog-published-row" key={product.id}><div className="catalog-product-identity">{product.image_url&&<img src={product.image_url} alt="" loading="lazy"/>}<div><strong>{product.name}</strong><small>{product.category} · {money.format(Number(product.price||0))}</small><span className={product.is_active?"catalog-state is-active":"catalog-state"}>{product.is_active?"Actif":"Masqué"}</span></div></div><button type="button" className="text-button" disabled={busy} onClick={()=>beginEdit(product)}>Modifier</button></article>)}
               {!visibleProducts.length&&<p className="catalog-empty">Aucun produit ne correspond à cette recherche.</p>}
+            </div>
+            <div className="catalog-pagination">
+              <button type="button" className="text-button" disabled={busy||productsPage<=1} onClick={()=>void loadWorkspace({page:productsPage-1})}>Précédent</button>
+              <small>Page {productsPage} sur {Math.max(1,Math.ceil(productsTotal/productsPageSize))} · {productsTotal} produit(s)</small>
+              <button type="button" className="text-button" disabled={busy||productsPage>=Math.max(1,Math.ceil(productsTotal/productsPageSize))} onClick={()=>void loadWorkspace({page:productsPage+1})}>Suivant</button>
             </div>
           </>
         )}
