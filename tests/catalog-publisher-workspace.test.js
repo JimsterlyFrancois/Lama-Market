@@ -35,7 +35,7 @@ test("publisher workspace supports licensed image search, durable drafts, and pu
   const commerce = await read("../src/lib/commerce.js");
 
   assert.match(component, /searchProductImages/);
-  assert.match(component, /Page \{resultPage\}/);
+  assert.match(component, /Page \\{page\\}/);
   assert.match(component, /saveCatalogProductDraft/);
   assert.match(component, /publishCatalogProductDraft/);
   assert.match(commerce, /const pageSize = 20/);
