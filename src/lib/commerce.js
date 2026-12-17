@@ -1084,6 +1084,14 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   const canSeeOrders = ["admin","manager","cashier","fulfillment"].includes(staff.staffRole);
   const canSeePayments = ["admin","manager","cashier"].includes(staff.staffRole);
   const canSeeProducts = ["admin","manager","inventory"].includes(staff.staffRole);
+  const capabilities = {
+    orders: canSeeOrders,
+    orderPreparation: ["admin","manager","fulfillment"].includes(staff.staffRole),
+    payments: canSeePayments,
+    inventory: canSeeProducts,
+    catalog: staff.staffRole === "catalog_editor",
+    teamManagement: staff.staffRole === "admin",
+  };
 
   const requests = [
     ["orders", canSeeOrders ? () => db.query("select o.id,o.order_number,o.status,o.payment_status,o.delivery_status,o.total,o.created_at,coalesce(json_agg(json_build_object('name',oi.product_name,'quantity',oi.quantity)) filter(where oi.id is not null),'[]') items from public.orders o left join public.order_items oi on oi.order_id=o.id where o.status not in ('completed','cancelled') group by o.id order by o.created_at asc limit 40").then(result => result.rows) : null],
@@ -1104,6 +1112,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   const sections = Object.fromEntries(results.map(result => [result.key, result]));
   return {
     staffRole: staff.staffRole,
+    capabilities,
     profile: sections.profile.value,
     orders: sections.orders.value,
     products: sections.products.value,
