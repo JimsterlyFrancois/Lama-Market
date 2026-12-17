@@ -270,7 +270,7 @@ function StaffPage() {
             onSaveThreshold={(productId, threshold) => act(staffUpdateStockThreshold, { productId, threshold })}
           />}
 
-          {role === "cashier" && <CashierWorkspace
+          {(role === "cashier" || role === "manager") && <CashierWorkspace
             payments={workspace.payments}
             unavailable={workspace.sectionErrors?.includes("payments")}
             busy={busy}
