@@ -161,5 +161,7 @@ test("staff navigation points to real staff sections and does not duplicate team
   assert.match(route, /id="staff-orders"/);
   assert.match(route, /id="staff-stock"/);
   assert.match(route, /id="staff-payments"/);
+  assert.ok(route.includes('role !== "cashier" && role !== "manager" && <section id="staff-payments"'));
+  assert.equal((route.match(/id="staff-payments"/g) || []).length, 2);
   assert.match(catalog, /id="staff-catalog"/);
 });
