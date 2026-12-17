@@ -10,7 +10,7 @@ test("ADM catalogue dark theme uses deep green product surfaces and gray separat
   assert.match(css, /\.admin-product-card \{\s*background: #19271e/);
   assert.match(css, /\.admin-product-line \{[\s\S]*border-bottom: 1px solid #46505a/);
   assert.match(css, /\.admin-gallery-item \{\s*background: #22352a/);
-  assert.match(css, /\.admin-product-gallery > label \{\s*background: #20272e/);
+  assert.match(css, /\.admin-product-gallery > label \{\s*background: #19271e/);
   assert.match(css, /\.admin-product-info strong \{\s*color: #f0f2f4/);
   assert.match(css, /\.admin-product-info small \{\s*color: #b8c1c9/);
 });
