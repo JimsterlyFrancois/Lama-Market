@@ -8,39 +8,39 @@ test("announcement flyer upload is admin-only, image-only, and limited to five m
   const commerce = await read("../src/lib/commerce.js");
   const storage = await read("../src/lib/storage.server.js");
 
-  assert.match(commerce, /getAnnouncementFlyerUploadUrl[\\s\\S]*?requireRole\\(data\\.token, \\["admin"\\]\\)/);
-  assert.match(commerce, /storage\\.createAnnouncementFlyerUpload/);
-  assert.match(storage, /site\\/announcements\\/lama-market-announcement-/);
-  assert.match(storage, /image\\/png/);
-  assert.match(storage, /image\\/jpeg/);
-  assert.match(storage, /image\\/webp/);
-  assert.match(storage, /image\\/gif/);
-  assert.match(storage, /5 \\* 1024 \\* 1024/);
+  assert.match(commerce, /getAnnouncementFlyerUploadUrl[\s\S]*?requireRole\(data\.token, \["admin"\]\)/);
+  assert.match(commerce, /storage\.createAnnouncementFlyerUpload/);
+  assert.match(storage, /site\/announcements\/lama-market-announcement-/);
+  assert.match(storage, /image\/png/);
+  assert.match(storage, /image\/jpeg/);
+  assert.match(storage, /image\/webp/);
+  assert.match(storage, /image\/gif/);
+  assert.match(storage, /5 \* 1024 \* 1024/);
   assert.match(storage, /ContentLength: size/);
-  assert.match(storage, /Number\\.isInteger\\(size\\)/);
-  assert.match(storage, /signableHeaders: new Set\\(\\["content-length"\\]\\)/);
+  assert.match(storage, /Number\.isInteger\(size\)/);
+  assert.match(storage, /signableHeaders: new Set\(\["content-length"\]\)/);
 });
 
 test("announcement storage accepts a list, validates each active item, and caps the list", async () => {
   const commerce = await read("../src/lib/commerce.js");
 
-  assert.match(commerce, /function readStorefrontAnnouncements\\(value\\)/);
-  assert.match(commerce, /Array\\.isArray\\(value\\?\\.items\\)/);
-  assert.match(commerce, /Array\\.isArray\\(data\\.announcements\\)/);
-  assert.match(commerce, /submitted\\.length > 12/);
-  assert.match(commerce, /text\\.length > 700/);
-  assert.match(commerce, /if \\(isActive && \\(!text \\|\\| !validFlyerUrl\\)\\)/);
+  assert.match(commerce, /function readStorefrontAnnouncements\(value\)/);
+  assert.match(commerce, /Array\.isArray\(value\?\.items\)/);
+  assert.match(commerce, /Array\.isArray\(data\.announcements\)/);
+  assert.match(commerce, /submitted\.length > 12/);
+  assert.match(commerce, /text\.length > 700/);
+  assert.match(commerce, /if \(isActive && \(!text \|\| !validFlyerUrl\)\)/);
   assert.match(commerce, /items: announcements/);
-  assert.match(commerce, /updated_by=excluded\\.updated_by/);
+  assert.match(commerce, /updated_by=excluded\.updated_by/);
 });
 
 test("public settings expose all valid active announcements and retain the legacy single-announcement key", async () => {
   const commerce = await read("../src/lib/commerce.js");
 
-  assert.match(commerce, /readStorefrontAnnouncements\\(settings\\.store_announcement\\)/);
-  assert.match(commerce, /filter\\(\\(item\\) => item\\.isActive && item\\.text && item\\.flyerUrl\\)/);
+  assert.match(commerce, /readStorefrontAnnouncements\(settings\.store_announcement\)/);
+  assert.match(commerce, /filter\(\(item\) => item\.isActive && item\.text && item\.flyerUrl\)/);
   assert.match(commerce, /announcements,/);
-  assert.match(commerce, /announcement: announcements\\[0\\] \\|\\| null/);
+  assert.match(commerce, /announcement: announcements\[0\] \|\| null/);
 });
 
 test("ADM can create, edit, publish, and hide several announcements", async () => {
@@ -48,7 +48,7 @@ test("ADM can create, edit, publish, and hide several announcements", async () =
 
   assert.match(admin, /id:"announcement",label:"Annonce"/);
   assert.match(admin, /data-admin-panel="announcement"/);
-  assert.match(admin, /storeAnnouncements\\.map/);
+  assert.match(admin, /storeAnnouncements\.map/);
   assert.match(admin, /startNewAnnouncement/);
   assert.match(admin, /editStoreAnnouncement/);
   assert.match(admin, /toggleStoreAnnouncement/);
@@ -64,18 +64,19 @@ test("the homepage rotates active announcements in a compact floating chip and r
   const root = await read("../src/routes/__root.jsx");
   const css = await read("../src/styles/app.css");
 
-  assert.match(home, /appearance\\.announcements/);
+  assert.match(home, /appearance\.announcements/);
   assert.match(home, /store-announcement-float/);
   assert.match(home, /setInterval/);
   assert.match(home, /9000/);
   assert.match(home, /prefers-reduced-motion: reduce/);
+  assert.match(home, /document\.hidden/);
   assert.match(home, /Afficher l’annonce suivante/);
-  assert.match(detail, /settings\\.announcements/);
-  assert.match(detail, /announcements\\.map/);
-  assert.match(css, /\\.store-announcement-float/);
-  assert.match(css, /\\.store-announcement-next/);
-  assert.match(css, /@media \\(max-width: 640px\\)/);
-  assert.match(css, /\\.global-theme-toggle span \\{\\s*display: none/);
+  assert.match(detail, /settings\.announcements/);
+  assert.match(detail, /announcements\.map/);
+  assert.match(css, /\.store-announcement-float/);
+  assert.match(css, /\.store-announcement-next/);
+  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /\.global-theme-toggle span \{\s*display: none/);
   assert.match(root, /global-theme-toggle/);
-  assert.match(css, /\\.announcement-detail-list/);
+  assert.match(css, /\.announcement-detail-list/);
 });
