@@ -42,6 +42,27 @@ test("publisher workspace supports licensed image search, durable drafts, and pu
   assert.match(commerce, /hasMore/);
 });
 
+test("catalog editor searches and paginates all published products on the server", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const component = await read("../src/components/staff/CatalogWorkspace.jsx");
+  const start = commerce.indexOf("export const getCatalogPublicationWorkspace");
+  const end = commerce.indexOf("export const updateCatalogPublishedProduct", start);
+  assert.ok(start >= 0 && end > start);
+  const listing = commerce.slice(start, end);
+  assert.ok(listing.includes("const pageSize = 30;"));
+  assert.ok(listing.includes("name ilike $"));
+  assert.ok(listing.includes("category ilike $"));
+  assert.ok(listing.includes("productsTotal: Number(productCount.rows[0]?.total || 0)"));
+  assert.ok(listing.includes("limit $" ) && listing.includes("offset $"));
+  assert.doesNotMatch(listing, /limit 150/);
+  assert.ok(component.includes("query,status:filter"));
+  assert.ok(component.includes("setProductsTotal(Number(data.productsTotal)||0)"));
+  assert.ok(component.includes("productsPage+1"));
+  assert.ok(component.includes("productsPage-1"));
+  assert.ok(component.includes("Précédent"));
+  assert.ok(component.includes("Suivant"));
+});
+
 test("customer catalog exposes product-name alt text, not image attribution metadata", async () => {
   const commerce = await read("../src/lib/commerce.js");
   const catalogStart = commerce.indexOf("export const getCatalog");
