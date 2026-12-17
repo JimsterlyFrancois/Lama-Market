@@ -31,7 +31,7 @@ test("cash collection is restricted, idempotent by row locking, and audited", as
   assert.match(api, /payment.method !== "cash_on_delivery"/);
   assert.match(api, /payment.status !== "pending"/);
   assert.match(api, /payment.payment_status !== "cash_due"/);
-  assert.ok(api.includes('"in_transit","delivered","returned"'));
+    assert.ok(api.includes('["unassigned","assigned","preparing"].includes(payment.delivery_status)'));
   assert.match(api, /set status='cash_collected',paid_at=now()/);
   assert.match(api, /'cash_payment_collected','payment'/);
   assert.match(api, /await client.query("commit")/);
