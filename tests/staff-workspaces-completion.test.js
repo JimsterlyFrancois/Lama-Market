@@ -89,7 +89,7 @@ test("inventory dashboard exposes an audited threshold control and avoids prompt
   assert.match(component, /Seuil d’alerte/);
   assert.match(component, /onSaveThreshold/);
   assert.match(component, /Seuil d'alerte enregistré/);
-  assert.match(route, /onSaveThreshold={(productId, threshold) => act(staffUpdateStockThreshold/);
+  assert.ok(route.includes("onSaveThreshold={(productId, threshold) => act(staffUpdateStockThreshold"));
   assert.match(route, /<InventoryWorkspace/);
   assert.doesNotMatch(route, /window.prompt/);
 });
