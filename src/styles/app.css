@@ -1053,3 +1053,124 @@ html[data-theme="dark"] .product-edit-actions .text-button:hover {
 html[data-theme="dark"] .product-edit-form input[type="checkbox"] {
   accent-color: #aab3bc;
 }
+
+
+/* Customer catalogue: show every product photo without cropping, including on small screens. */
+.product-detail-media,
+.product-detail-main-image,
+.product-detail-image-expand {
+  min-width: 0;
+  min-height: 0;
+}
+.product-detail-main-image {
+  height: clamp(260px, 54vh, 560px);
+  max-height: calc(100dvh - 190px);
+  overflow: hidden;
+}
+.product-detail-image-expand {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.product-detail-image-expand > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  padding: 0;
+}
+.product-detail-image-expand > span {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px;
+  background: rgba(15,35,23,.82);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+.product-image-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  gap: 10px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(5, 10, 7, .97);
+  color: #fff;
+}
+.product-image-fullscreen > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.product-image-fullscreen > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #e7eee8;
+  font-size: 12px;
+  text-align: center;
+}
+.product-image-fullscreen-close {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 50%;
+  background: rgba(15,25,18,.88);
+  color: #fff;
+  cursor: pointer;
+}
+.product-image-fullscreen-close:focus-visible,
+.product-detail-image-expand:focus-visible {
+  outline: 3px solid #b4d47a;
+  outline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .product-detail-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    padding: 16px 14px;
+  }
+  .product-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .product-detail-main-image {
+    height: min(48svh, 390px);
+    min-height: 190px;
+    max-height: none;
+  }
+  .product-detail-image-expand {
+    padding: 8px;
+  }
+  .product-detail-copy {
+    padding-bottom: 8px;
+  }
+}
