@@ -383,7 +383,12 @@ function AdminPage(){
   async function toggleStoreAnnouncement(announcement){
    const next=storeAnnouncements.map(item=>item.id===announcement.id?{...item,isActive:!item.isActive}:item);
    const ok=await act(saveStorefrontAnnouncement,{announcements:next},announcement.isActive?"Annonce retirée de l’accueil.":"Annonce publiée.");
-   if(ok)setStoreAnnouncements(next);
+   if(ok){
+    setStoreAnnouncements(next);
+    if(editingAnnouncementId===announcement.id){
+     setStoreAnnouncement(current=>({...current,isActive:!announcement.isActive}));
+    }
+   }
   }
   async function saveAnnouncement(event){
    event.preventDefault();
