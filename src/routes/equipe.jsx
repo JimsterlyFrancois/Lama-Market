@@ -272,7 +272,8 @@ function StaffPage() {
 
           {(role === "cashier" || role === "manager") && <CashierWorkspace
             payments={workspace.payments}
-            unavailable={workspace.sectionErrors?.includes("payments")}
+            cashQueue={workspace.cashQueue}
+            unavailable={workspace.sectionErrors?.includes("payments") || workspace.sectionErrors?.includes("cashQueue")}
             busy={busy}
             onRefresh={load}
             onCollect={paymentId => act(staffCollectCashPayment, { paymentId })}
