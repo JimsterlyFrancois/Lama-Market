@@ -1290,30 +1290,28 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
     fail("Le prix normal doit être supérieur au prix de vente.");
   }
 
-  let importedImage = null;
-  const imageId = clean(data.imageId, 50);
-  if (imageId) {
-    if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
-    const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
-    if (!storageEndpoint) fail("Le stockage des photos produits n'est pas configuré.");
-    const storage = await import("./storage.server");
-    importedImage = await storage.importOpenverseProductImage({ imageId });
-    const storageKey = clean(importedImage.key, 1024);
-    if (!storageKey.startsWith("products/")) fail("Fichier image produit invalide.");
-  }
-
   const db = await getDb();
   const categoryRow = await db.query("select slug from public.categories where slug=$1 and is_active=true", [category]);
   if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
-  const existingProduct = await db.query("select id from public.products where id=$1 and deleted_at is null", [productId]);
+  const existingProduct = await db.query(
+    "select id from public.products where id=$1 and deleted_at is null",
+    [productId],
+  );
   if (!existingProduct.rowCount) fail("Produit introuvable.");
 
   let importedImage = null;
   const imageId = clean(data.imageId, 50);
+  const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
   if (imageId) {
     if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
-    const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
     if (!storageEndpoint) fail("Le stockage des photos produits n'est pas configuré.");
+    const slots = await db.query(
+      "select count(*)::int count,coalesce(bool_or(is_primary),false) has_primary from public.product_images where product_id=$1",
+      [productId],
+    );
+    if (!slots.rows[0].has_primary && slots.rows[0].count >= 8) {
+      fail("La galerie contient déjà huit photos.");
+    }
     const storage = await import("./storage.server");
     importedImage = await storage.importOpenverseProductImage({ imageId });
     const storageKey = clean(importedImage.key, 1024);
@@ -1325,8 +1323,8 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
   const licenseUrl = importedImage ? safeHttpsImageMetadata(importedImage.licenseUrl) : null;
   const creatorName = importedImage ? clean(importedImage.creatorName || importedImage.creator, 180) || null : null;
   const license = importedImage ? clean(importedImage.license, 80) || null : null;
-  const storageEndpoint = importedImage ? process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "") : null;
   const imageUrl = importedImage ? storageEndpoint + "/product-images/" + imageKey : null;
+
   const client = await db.connect();
   try {
     await client.query("begin");
