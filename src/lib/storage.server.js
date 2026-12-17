@@ -213,6 +213,49 @@ export async function createCoverUpload({ contentType, size }) {
   return { key, uploadUrl, publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key, headers: { "Content-Type": contentType } };
 }
 
+/** Admin-only public flyer upload for the single storefront announcement. */
+export async function createAnnouncementFlyerUpload({ contentType, size }) {
+  const formats = new Map([["image/png","png"],["image/jpeg","jpg"],["image/webp","webp"],["image/gif","gif"]]);
+  const extension = formats.get(contentType);
+  if (!extension) throw new Error("Le flyer doit être un PNG, JPG, WebP ou GIF.");
+  if (!Number.isInteger(size) || size < 1 || size > 5 * 1024 * 1024) {
+    throw new Error("Le flyer doit peser 5 Mo maximum.");
+  }
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
+  const region = process.env.AWS_REGION || "us-east-2";
+  if (!endpoint || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
+    throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
+  }
+  const key = "site/announcements/lama-market-announcement-" + crypto.randomUUID() + "." + extension;
+  const client = new S3Client({
+    region,
+    endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    },
+  });
+  const command = new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    ContentType: contentType,
+    ContentLength: size,
+    CacheControl: "public, max-age=300",
+  });
+  // Signing Content-Length makes the upload match the size checked by this server.
+  const uploadUrl = await getSignedUrl(client, command, {
+    expiresIn: 300,
+    signableHeaders: new Set(["content-length"]),
+  });
+  return {
+    key,
+    uploadUrl,
+    publicUrl: endpoint.replace(/\/$/, "") + "/" + BUCKET + "/" + key,
+    headers: { "Content-Type": contentType },
+  };
+}
+
 /** Private evidence files for assigned deliveries. */
 export async function createDeliveryProofUpload({ contentType, size }) {
   const extension = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"]]).get(contentType);
