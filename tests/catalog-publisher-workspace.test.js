@@ -7,10 +7,10 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 test("ADM can appoint and revoke a dedicated catalogue publisher", async () => {
   const migration = await read("../database/migrations/202612150001_catalog_publisher_workspace.sql");
   const commerce = await read("../src/lib/commerce.js");
-  const team = await read("../src/routes/equipe.jsx");
+  const admin = await read("../src/routes/admin.jsx");
 
   assert.match(migration, /catalog_editor/);
-  assert.match(team, /value="catalog_editor"/);
+  assert.match(admin, /value="catalog_editor"/);
   assert.match(commerce, /"manager","cashier","inventory","fulfillment","catalog_editor"/);
   assert.match(commerce, /staff_role=\$2,is_active=\$3/);
   assert.doesNotMatch(commerce.slice(commerce.indexOf("export const staffUpdateOrderStatus"), commerce.indexOf("export const staffAdjustStock")), /catalog_editor/);
