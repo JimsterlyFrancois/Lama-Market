@@ -1302,6 +1302,24 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
     if (!storageKey.startsWith("products/")) fail("Fichier image produit invalide.");
   }
 
+  const db = await getDb();
+  const categoryRow = await db.query("select slug from public.categories where slug=$1 and is_active=true", [category]);
+  if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
+  const existingProduct = await db.query("select id from public.products where id=$1 and deleted_at is null", [productId]);
+  if (!existingProduct.rowCount) fail("Produit introuvable.");
+
+  let importedImage = null;
+  const imageId = clean(data.imageId, 50);
+  if (imageId) {
+    if (!/^[0-9a-f-]{36}$/i.test(imageId)) fail("Image sélectionnée invalide.");
+    const storageEndpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+    if (!storageEndpoint) fail("Le stockage des photos produits n'est pas configuré.");
+    const storage = await import("./storage.server");
+    importedImage = await storage.importOpenverseProductImage({ imageId });
+    const storageKey = clean(importedImage.key, 1024);
+    if (!storageKey.startsWith("products/")) fail("Fichier image produit invalide.");
+  }
+
   const imageKey = importedImage ? clean(importedImage.key, 1024) : null;
   const sourceUrl = importedImage ? safeHttpsImageMetadata(importedImage.sourceUrl) : null;
   const licenseUrl = importedImage ? safeHttpsImageMetadata(importedImage.licenseUrl) : null;
@@ -1309,10 +1327,6 @@ export const updateCatalogPublishedProduct = createServerFn({ method: "POST" }).
   const license = importedImage ? clean(importedImage.license, 80) || null : null;
   const storageEndpoint = importedImage ? process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "") : null;
   const imageUrl = importedImage ? storageEndpoint + "/product-images/" + imageKey : null;
-
-  const db = await getDb();
-  const categoryRow = await db.query("select slug from public.categories where slug=$1 and is_active=true", [category]);
-  if (!categoryRow.rowCount) fail("Sélectionnez une catégorie active.");
   const client = await db.connect();
   try {
     await client.query("begin");
