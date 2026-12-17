@@ -32,7 +32,7 @@ function canCollect(payment) {
     payment.status === "pending" &&
     payment.payment_status === "cash_due" &&
     !["completed", "cancelled"].includes(payment.order_status) &&
-    !["in_transit", "delivered", "returned"].includes(payment.delivery_status);
+    ["unassigned", "assigned", "preparing"].includes(payment.delivery_status);
 }
 
 function dateLabel(value) {
