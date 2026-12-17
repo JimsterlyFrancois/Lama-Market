@@ -11,7 +11,7 @@ test("staff workspace returns only role-appropriate order and payment data", asy
   assert.ok(start >= 0 && end > start);
   const workspace = commerce.slice(start, end);
 
-  assert.match(workspace, /const canPrepareOrders = ["admin","manager","fulfillment"]/);
+  assert.ok(workspace.includes('const canPrepareOrders = ["admin","manager","fulfillment"].includes(staff.staffRole)'));
   assert.match(workspace, /const orderDetails = canPrepareOrders ? ",o.address_snapshot,o.customer_note" : ""/);
   assert.match(workspace, /p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at/);
   assert.match(workspace, /o.payment_status,o.status order_status,o.delivery_status/);
@@ -26,12 +26,12 @@ test("cash collection is restricted, idempotent by row locking, and audited", as
   assert.ok(start >= 0 && end > start);
   const api = commerce.slice(start, end);
 
-  assert.match(api, /requireStoreStaff(data.token, ["admin","manager","cashier"])/);
+  assert.ok(api.includes('requireStoreStaff(data.token, ["admin","manager","cashier"])'));
   assert.match(api, /for update of p,o/);
   assert.match(api, /payment.method !== "cash_on_delivery"/);
   assert.match(api, /payment.status !== "pending"/);
   assert.match(api, /payment.payment_status !== "cash_due"/);
-  assert.match(api, /"in_transit","delivered","returned"/);
+  assert.ok(api.includes('"in_transit","delivered","returned"'));
   assert.match(api, /set status='cash_collected',paid_at=now()/);
   assert.match(api, /'cash_payment_collected','payment'/);
   assert.match(api, /await client.query("commit")/);
@@ -44,7 +44,7 @@ test("stock threshold settings are available only to stock-capable staff and aud
   assert.ok(start >= 0 && end > start);
   const api = commerce.slice(start, end);
 
-  assert.match(api, /requireStoreStaff(data.token, ["admin","manager","inventory"])/);
+  assert.ok(api.includes('requireStoreStaff(data.token, ["admin","manager","inventory"])'));
   assert.match(api, /Number.isSafeInteger(threshold)/);
   assert.match(api, /low_stock_threshold=$2/);
   assert.match(api, /'stock_alert_threshold_updated','product'/);
@@ -58,7 +58,7 @@ test("catalog editor can update commercial fields but cannot change inventory qu
   assert.ok(start >= 0 && end > start);
   const api = commerce.slice(start, end);
 
-  assert.match(api, /requireStoreStaff(data.token, ["catalog_editor"])/);
+  assert.ok(api.includes('requireStoreStaff(data.token, ["catalog_editor"])'));
   assert.match(api, /update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7/);
   assert.doesNotMatch(api, /set stock=|low_stock_threshold/);
   assert.match(api, /'catalog_product_updated','product'/);
@@ -103,7 +103,7 @@ test("cashier workspace records only eligible cash collection and provides opera
   assert.match(component, /Historique/);
   assert.match(component, /function canCollect/);
   assert.match(component, /status === "pending"/);
-  assert.match(component, /onCollect?.(payment.id)/);
+  assert.ok(component.includes("onCollect?.(payment.id)"));
   assert.match(component, /window.confirm/);
   assert.match(route, /<CashierWorkspace/);
   assert.match(route, /staffCollectCashPayment/);
@@ -116,18 +116,18 @@ test("fulfillment workspace displays operational delivery details and records in
   assert.match(commerce, /o.address_snapshot,o.customer_note/);
   assert.match(route, /staff-order-operational-info/);
   assert.match(route, /staff-order-internal-note/);
-  assert.match(route, /staffUpdateOrderStatus, { orderId, status, note }/);
-  assert.match(route, /advanceOrder(order.id, stage.next)/);
+  assert.ok(route.includes("staffUpdateOrderStatus, { orderId, status, note }"));
+  assert.ok(route.includes("advanceOrder(order.id, stage.next)"));
 });
 
 test("courier workspace filters missions without removing GPS and proof-of-delivery workflows", async () => {
   const courier = await read("../src/routes/livreur.jsx");
 
   assert.match(courier, /courier-workspace-filters/);
-  assert.match(courier, /activeFilter==="open"/);
-  assert.match(courier, /activeFilter==="transit"/);
-  assert.match(courier, /activeFilter==="completed"/);
-  assert.match(courier, /activeFilter==="all"/);
+  assert.ok(courier.includes('activeFilter==="open"'));
+  assert.ok(courier.includes('activeFilter==="transit"'));
+  assert.ok(courier.includes('activeFilter==="completed"'));
+  assert.ok(courier.includes('activeFilter==="all"'));
   assert.match(courier, /navigator.geolocation.watchPosition/);
   assert.match(courier, /getDeliveryProofUploadUrl/);
   assert.match(courier, /cashCollected:cash/);
