@@ -153,6 +153,7 @@ test("staff navigation points to real staff sections and does not duplicate team
   const nav = await read("../src/components/staff/StaffNav.jsx");
   const route = await read("../src/routes/equipe.jsx");
   const catalog = await read("../src/components/staff/CatalogWorkspace.jsx");
+  const cashier = await read("../src/components/staff/CashierWorkspace.jsx");
   assert.match(nav, /staff-orders/);
   assert.match(nav, /staff-stock/);
   assert.match(nav, /staff-payments/);
@@ -162,6 +163,6 @@ test("staff navigation points to real staff sections and does not duplicate team
   assert.match(route, /id="staff-stock"/);
   assert.match(route, /id="staff-payments"/);
   assert.ok(route.includes('role !== "cashier" && role !== "manager" && <section id="staff-payments"'));
-  assert.equal((route.match(/id="staff-payments"/g) || []).length, 2);
+  assert.equal((route + cashier).split('id="staff-payments"').length - 1, 2);
   assert.match(catalog, /id="staff-catalog"/);
 });
