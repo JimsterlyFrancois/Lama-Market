@@ -265,14 +265,14 @@ export async function deleteAnnouncementFlyer({ publicUrl }) {
     throw new Error("Les identifiants Neon Object Storage ne sont pas configurés.");
   }
 
-  const publicPrefix = endpoint.replace(/\\/$/, "") + "/" + BUCKET + "/";
+  const publicPrefix = endpoint.replace(/\/$/, "") + "/" + BUCKET + "/";
   const url = String(publicUrl || "");
   if (!url.startsWith(publicPrefix)) {
     throw new Error("Ce fichier ne provient pas du stockage des annonces Lama Market.");
   }
 
   const key = url.slice(publicPrefix.length);
-  const allowedKey = /^site\\/announcements\\/lama-market-announcement-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(gif|png|jpe?g|webp)$/i;
+  const allowedKey = /^site\/announcements\/lama-market-announcement-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(gif|png|jpe?g|webp)$/i;
   if (!allowedKey.test(key)) {
     throw new Error("Le chemin du flyer à supprimer n’est pas autorisé.");
   }
@@ -289,7 +289,8 @@ export async function deleteAnnouncementFlyer({ publicUrl }) {
   await client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
   return { deleted: true };
 }
-\n/** Private evidence files for assigned deliveries. */
+
+/** Private evidence files for assigned deliveries. */
 export async function createDeliveryProofUpload({ contentType, size }) {
   const extension = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"]]).get(contentType);
   if (!extension) throw new Error("La preuve doit être une image JPG, PNG ou WebP.");
