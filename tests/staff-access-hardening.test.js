@@ -13,6 +13,13 @@ test("configured owner admin is exempt from staff blocking and revocation marker
   assert.match(auth, /isConfiguredAdmin \? null : accessState\.rows\[0\]\?\.revoked_at/);
 });
 
+test("staff access audit lookup casts only the text audit entity identifier", async () => {
+  const auth = await read("../src/lib/auth.server.js");
+  assert.ok(auth.includes("entity_id=$1::text"));
+  assert.ok(auth.includes("where user_id=$1) as staff_active"));
+  assert.ok(auth.includes('where id=$1) as account_email'));
+});
+
 test("team management controls exist only in the guarded admin workspace", async () => {
   const staffWorkspace = await read("../src/routes/equipe.jsx");
   const admin = await read("../src/routes/admin.jsx");
