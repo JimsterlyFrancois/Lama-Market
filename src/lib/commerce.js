@@ -22,6 +22,23 @@ function safeHttpsImageMetadata(value) {
   }
 }
 
+function readStorefrontAnnouncement(value) {
+  const text = clean(value?.text, 700);
+  const flyerUrl = clean(value?.flyerUrl, 2000);
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+  const allowedPrefix = endpoint ? `${endpoint}/product-images/site/announcements/` : "";
+  const validFlyerUrl = Boolean(
+    allowedPrefix &&
+    flyerUrl.startsWith(allowedPrefix) &&
+    /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
+  );
+  return {
+    text,
+    flyerUrl: validFlyerUrl ? flyerUrl : "",
+    isActive: value?.isActive === true,
+  };
+}
+
 function readLiveLocation(value) {
   const latitude = Number(value?.latitude);
   const longitude = Number(value?.longitude);
@@ -779,7 +796,7 @@ export const adminGetDeliveryRoutePdfDownloadUrl = createServerFn({ method: "POS
 
 export const getStorefrontSettings = createServerFn({ method: "GET" }).handler(async () => {
   const result = await (await getDb()).query(
-    "select key,value from public.store_settings where key in ('hero_cover_url','store_location')",
+    "select key,value from public.store_settings where key in ('hero_cover_url','store_location','store_announcement')",
   );
   const settings = Object.fromEntries(result.rows.map((row) => [row.key,row.value]));
   const cover = settings.hero_cover_url;
@@ -791,10 +808,62 @@ export const getStorefrontSettings = createServerFn({ method: "GET" }).handler(a
     Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
       ? { label: clean(savedLocation.label || "Lama Market",120), latitude, longitude }
       : null;
+  const savedAnnouncement = readStorefrontAnnouncement(settings.store_announcement);
+  const announcement = savedAnnouncement.isActive && savedAnnouncement.text && savedAnnouncement.flyerUrl
+    ? savedAnnouncement
+    : null;
   return {
     heroCoverUrl: typeof cover === "string" ? cover : cover?.url ?? null,
     storeLocation,
+    announcement,
   };
+});
+
+export const getAdminStorefrontAnnouncement = createServerFn({ method: "GET" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const result = await (await getDb()).query(
+    "select value from public.store_settings where key='store_announcement' limit 1",
+  );
+  return readStorefrontAnnouncement(result.rows[0]?.value);
+});
+
+export const getAnnouncementFlyerUploadUrl = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  await requireRole(data.token, ["admin"]);
+  const storage = await import("./storage.server");
+  return storage.createAnnouncementFlyerUpload({
+    contentType: data.contentType,
+    size: Number(data.size),
+  });
+});
+
+export const saveStorefrontAnnouncement = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
+  const admin = await requireRole(data.token, ["admin"]);
+  const text = String(data.text ?? "").trim();
+  const flyerUrl = clean(data.flyerUrl, 2000);
+  const isActive = data.isActive === true;
+  if (text.length > 700) fail("Le texte de l’annonce doit contenir 700 caractères maximum.");
+  const endpoint = process.env.AWS_ENDPOINT_URL_S3?.replace(/\/$/, "");
+  const allowedPrefix = endpoint ? `${endpoint}/product-images/site/announcements/` : "";
+  const validFlyerUrl = Boolean(
+    allowedPrefix &&
+    flyerUrl.startsWith(allowedPrefix) &&
+    /\.(gif|png|jpe?g|webp)$/i.test(flyerUrl),
+  );
+  if (flyerUrl && !validFlyerUrl) fail("L’adresse du flyer n’est pas valide.");
+  if (isActive && (!text || !validFlyerUrl)) {
+    fail("Ajoutez le texte et le flyer avant de publier l’annonce.");
+  }
+  const value = JSON.stringify({
+    text,
+    flyerUrl: validFlyerUrl ? flyerUrl : "",
+    isActive,
+    updatedAt: new Date().toISOString(),
+  });
+  await (await getDb()).query(
+    "insert into public.store_settings(key,value,updated_by,updated_at) values('store_announcement',$1::jsonb,$2,now()) on conflict(key) do update set value=excluded.value,updated_by=excluded.updated_by,updated_at=now()",
+    [value, admin.id],
+  );
+  return { ok: true, announcement: { text, flyerUrl: validFlyerUrl ? flyerUrl : "", isActive } };
 });
 
 export const adminSaveStoreLocation = createServerFn({ method: "POST" }).validator((data) => data).handler(async ({ data }) => {
