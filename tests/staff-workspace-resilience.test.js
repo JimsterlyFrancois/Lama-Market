@@ -132,5 +132,6 @@ test("a revoked staff member loses the cached workspace and returns to their cur
   assert.ok(team.includes("if (error?.status === 403)"));
   assert.ok(team.includes("setWorkspace(null)"));
   assert.ok(team.includes("getMyAccessContext"));
-  assert.ok(team.includes("window.location.assign(access.destination || \"/compte\")"));
+  assert.ok(team.includes("window.location.assign(access.destination || \"/\")"));
+  assert.ok(team.includes("window.location.assign(\"/\")"));
 });
