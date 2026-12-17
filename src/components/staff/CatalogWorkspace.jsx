@@ -1,311 +1,223 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  adminImportProductImage,
-  deleteCatalogProductDraft,
-  getCatalogPublicationWorkspace,
-  publishCatalogProductDraft,
-  saveCatalogProductDraft,
-  searchProductImages,
+  adminAddProductImage, adminImportProductImage, deleteCatalogProductDraft,
+  getCatalogPublicationWorkspace, publishCatalogProductDraft, saveCatalogProductDraft,
+  searchProductImages, updateCatalogPublishedProduct,
 } from "../../lib/commerce";
 import { getAccessToken } from "../../lib/auth-client";
+import "./CatalogWorkspace.css";
 
 const emptyDraft = {
-  name: "",
-  category: "",
-  description: "",
-  price: "",
-  oldPrice: "",
-  stock: "0",
-  lowStockThreshold: "5",
-  sku: "",
-  imageUrl: "",
-  imageKey: "",
-  imageAttribution: "",
-  imageSourceUrl: "",
-  imageCreator: "",
-  imageLicense: "",
-  imageLicenseUrl: "",
+  name:"",category:"",description:"",price:"",oldPrice:"",sku:"",
+  imageUrl:"",imageKey:"",imageAttribution:"",imageSourceUrl:"",
+  imageCreator:"",imageLicense:"",imageLicenseUrl:"",
 };
+const money = new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG",maximumFractionDigits:2});
+const tabs = [{id:"create",label:"Nouvelle fiche"},{id:"drafts",label:"Brouillons"},{id:"published",label:"Catalogue publié"}];
 
 export default function CatalogWorkspace() {
-  const [draft, setDraft] = useState(emptyDraft);
-  const [draftId, setDraftId] = useState("");
-  const [categories, setCategories] = useState([]);
-  const [savedDrafts, setSavedDrafts] = useState([]);
-  const [results, setResults] = useState([]);
-  const [resultPage, setResultPage] = useState(1);
-  const [resultTotal, setResultTotal] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [searchBusy, setSearchBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [activeTab,setActiveTab]=useState("create");
+  const [draft,setDraft]=useState(emptyDraft),[draftId,setDraftId]=useState("");
+  const [categories,setCategories]=useState([]),[savedDrafts,setSavedDrafts]=useState([]),[products,setProducts]=useState([]);
+  const [publishedSearch,setPublishedSearch]=useState(""),[publishedFilter,setPublishedFilter]=useState("all");
+  const [editingProduct,setEditingProduct]=useState(null),[editForm,setEditForm]=useState(null),[editImage,setEditImage]=useState(null);
+  const [results,setResults]=useState([]),[resultPage,setResultPage]=useState(1),[resultTotal,setResultTotal]=useState(0),[imageTarget,setImageTarget]=useState("draft");
+  const [busy,setBusy]=useState(false),[searchBusy,setSearchBusy]=useState(false),[loading,setLoading]=useState(true),[notice,setNotice]=useState(""),[error,setError]=useState("");
 
   async function loadWorkspace() {
     try {
-      const token = await getAccessToken();
-      const data = await getCatalogPublicationWorkspace({ data: { token } });
-      setCategories(data.categories || []);
-      setSavedDrafts(data.drafts || []);
-      setError("");
-    } catch (cause) {
-      setError(cause.message || "Impossible de charger l'espace de publication.");
-    }
+      const token=await getAccessToken();
+      const data=await getCatalogPublicationWorkspace({data:{token}});
+      setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);setError("");
+      return true;
+    } catch(cause) {
+      setError(cause.message||"Impossible de charger l'espace catalogue.");
+      return false;
+    } finally { setLoading(false); }
   }
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  useEffect(()=>{
+    let active=true;
+    (async()=>{
       try {
-        const token = await getAccessToken();
-        const data = await getCatalogPublicationWorkspace({ data: { token } });
-        if (!active) return;
-        setCategories(data.categories || []);
-        setSavedDrafts(data.drafts || []);
-        setError("");
-      } catch (cause) {
-        if (active) setError(cause.message || "Impossible de charger l'espace de publication.");
-      }
+        const token=await getAccessToken();
+        const data=await getCatalogPublicationWorkspace({data:{token}});
+        if(!active)return;
+        setCategories(data.categories||[]);setSavedDrafts(data.drafts||[]);setProducts(data.products||[]);setError("");
+      } catch(cause) {
+        if(active)setError(cause.message||"Impossible de charger l'espace catalogue.");
+      } finally { if(active)setLoading(false); }
     })();
-    return () => { active = false; };
-  }, []);
+    return ()=>{active=false;};
+  },[]);
 
-  function update(field, value) {
-    setDraft(current => ({ ...current, [field]: value }));
+  const visibleProducts=useMemo(()=>{
+    const query=publishedSearch.trim().toLocaleLowerCase("fr");
+    return products.filter(product=>{
+      const matchesQuery=!query||String(product.name||"").toLocaleLowerCase("fr").includes(query)||String(product.category||"").toLocaleLowerCase("fr").includes(query);
+      const matchesFilter=publishedFilter==="all"||(publishedFilter==="active"&&product.is_active)||(publishedFilter==="inactive"&&!product.is_active);
+      return matchesQuery&&matchesFilter;
+    });
+  },[products,publishedSearch,publishedFilter]);
+
+  function updateDraft(field,value){setDraft(current=>({...current,[field]:value}));}
+  function updateEdit(field,value){setEditForm(current=>({...current,[field]:value}));}
+
+  async function searchImages(target,page=1) {
+    const query=(target==="draft"?draft.name:editForm?.name||"").trim();
+    if(query.length<2){setNotice("Saisissez d'abord un nom de produit d'au moins deux caractères.");return;}
+    setImageTarget(target);setSearchBusy(true);setNotice("");setError("");
+    try {
+      const token=await getAccessToken();
+      const response=await searchProductImages({data:{token,query,page}});
+      setResults(response.results||[]);setResultPage(response.page||page);setResultTotal(response.total||0);
+      if(!response.results?.length)setNotice("Aucune image utilisable n'a été trouvée pour cette recherche.");
+    } catch(cause){setError(cause.message||"La recherche d'images est indisponible.");}
+    finally{setSearchBusy(false);}
   }
 
-  async function searchImages(page = 1) {
-    if (draft.name.trim().length < 2) {
-      setNotice("Saisissez le nom du produit avant de rechercher une image.");
-      return;
-    }
-    setSearchBusy(true);
-    setNotice("");
+  async function importImage(image) {
+    setBusy(true);setNotice("");setError("");
     try {
-      const token = await getAccessToken();
-      const response = await searchProductImages({
-        data: { token, query: draft.name.trim(), page },
-      });
-      setResults(response.results || []);
-      setResultPage(response.page || page);
-      setResultTotal(response.total || 0);
-      if (!response.results?.length) setNotice("Aucune image trouvée. Essayez un nom plus précis.");
-    } catch (cause) {
-      setNotice(cause.message || "La recherche d'images est indisponible.");
-    } finally {
-      setSearchBusy(false);
-    }
-  }
-
-  async function chooseImage(image) {
-    setBusy(true);
-    setNotice("");
-    try {
-      const token = await getAccessToken();
-      const imported = await adminImportProductImage({ data: { token, imageId: image.id } });
-      setDraft(current => ({
-        ...current,
-        imageUrl: imported.publicUrl,
-        imageKey: imported.key,
-        imageAttribution: imported.attribution || "",
-        imageSourceUrl: imported.sourceUrl || "",
-        imageCreator: imported.creatorName || imported.creator || "",
-        imageLicense: imported.license || "",
-        imageLicenseUrl: imported.licenseUrl || "",
-      }));
-      setNotice("Photo importée et ajoutée à cette fiche en préparation.");
-    } catch (cause) {
-      setNotice(cause.message || "Impossible d'importer cette image.");
-    } finally {
-      setBusy(false);
-    }
+      const token=await getAccessToken();
+      const imported=await adminImportProductImage({data:{token,imageId:image.id}});
+      const imageData={imageUrl:imported.publicUrl,imageKey:imported.key,imageAttribution:imported.attribution||"",imageSourceUrl:imported.sourceUrl||"",imageCreator:imported.creatorName||imported.creator||"",imageLicense:imported.license||"",imageLicenseUrl:imported.licenseUrl||""};
+      if(imageTarget==="draft"){setDraft(current=>({...current,...imageData}));setNotice("Photo autorisée importée dans le brouillon.");}
+      else {setEditImage(imageData);setNotice("Nouvelle photo importée. Elle deviendra la photo principale après l'enregistrement.");}
+      setResults([]);setResultTotal(0);
+    } catch(cause){setError(cause.message||"Impossible d'importer cette image.");}
+    finally{setBusy(false);}
   }
 
   async function saveDraft(event) {
-    event?.preventDefault();
-    setBusy(true);
-    setNotice("");
+    event?.preventDefault();setBusy(true);setNotice("");setError("");
     try {
-      const token = await getAccessToken();
-      const saved = await saveCatalogProductDraft({
-        data: { token, draftId: draftId || null, payload: draft },
-      });
-      setDraftId(saved.id);
-      await loadWorkspace();
-      setNotice("Brouillon enregistré. Vous pourrez le reprendre dans cet espace.");
-    } catch (cause) {
-      setNotice(cause.message || "Impossible d'enregistrer le brouillon.");
-    } finally {
-      setBusy(false);
-    }
+      const token=await getAccessToken();
+      const saved=await saveCatalogProductDraft({data:{token,draftId:draftId||null,payload:{...draft,stock:"0",lowStockThreshold:"5"}}});
+      setDraftId(saved.id);await loadWorkspace();setNotice("Brouillon enregistré. Il reste modifiable dans l'onglet Brouillons.");
+    } catch(cause){setError(cause.message||"Impossible d'enregistrer le brouillon.");}
+    finally{setBusy(false);}
   }
 
   async function publishDraft() {
-    if (!draft.name.trim() || !draft.category || draft.price === "" || !draft.imageKey) {
-      setNotice("Complétez le nom, la catégorie, le prix et choisissez une photo avant de publier.");
-      return;
-    }
-    setBusy(true);
-    setNotice("");
+    if(!draft.name.trim()||!draft.category||draft.price===""||!draft.imageKey){setError("Complétez le nom, la catégorie, le prix et importez une photo autorisée.");return;}
+    setBusy(true);setNotice("");setError("");
     try {
-      const token = await getAccessToken();
-      const saved = await saveCatalogProductDraft({
-        data: { token, draftId: draftId || null, payload: draft },
-      });
-      const published = await publishCatalogProductDraft({
-        data: { token, draftId: saved.id },
-      });
-      setDraft(emptyDraft);
-      setDraftId("");
-      setResults([]);
-      setResultPage(1);
-      await loadWorkspace();
-      setNotice("Produit publié dans le catalogue Lama Market.");
-      return published;
-    } catch (cause) {
-      setNotice(cause.message || "La publication a échoué. Votre brouillon est conservé.");
-    } finally {
-      setBusy(false);
-    }
+      const token=await getAccessToken();
+      const saved=await saveCatalogProductDraft({data:{token,draftId:draftId||null,payload:{...draft,stock:"0",lowStockThreshold:"5"}}});
+      await publishCatalogProductDraft({data:{token,draftId:saved.id}});
+      setDraft(emptyDraft);setDraftId("");setResults([]);setResultPage(1);
+      await loadWorkspace();setActiveTab("published");
+      setNotice("Fiche publiée. Le stock initial est à zéro ; l'équipe d'inventaire pourra le renseigner.");
+    } catch(cause){setError(cause.message||"La publication a échoué. Le brouillon est conservé.");}
+    finally{setBusy(false);}
   }
 
-  async function openDraft(item) {
-    setDraft({ ...emptyDraft, ...(item.payload || {}) });
-    setDraftId(item.id);
-    setResults([]);
-    setResultTotal(0);
-    setNotice("Brouillon chargé. Vous pouvez le modifier avant publication.");
+  function openDraft(item) {
+    setDraft({...emptyDraft,...(item.payload||{})});setDraftId(item.id);setResults([]);setResultTotal(0);setActiveTab("create");
+    setNotice("Brouillon chargé. Vous pouvez le modifier puis l'enregistrer ou le publier.");setError("");
   }
 
   async function removeDraft(id) {
-    if (!window.confirm("Supprimer définitivement ce brouillon ?")) return;
-    setBusy(true);
-    setNotice("");
+    if(!window.confirm("Supprimer définitivement ce brouillon ?"))return;
+    setBusy(true);setNotice("");
     try {
-      const token = await getAccessToken();
-      await deleteCatalogProductDraft({ data: { token, draftId: id } });
-      if (draftId === id) {
-        setDraft(emptyDraft);
-        setDraftId("");
+      const token=await getAccessToken();await deleteCatalogProductDraft({data:{token,draftId:id}});
+      if(draftId===id){setDraft(emptyDraft);setDraftId("");}
+      await loadWorkspace();setNotice("Brouillon supprimé.");
+    } catch(cause){setError(cause.message||"Impossible de supprimer ce brouillon.");}
+    finally{setBusy(false);}
+  }
+
+  function beginEdit(product) {
+    setEditingProduct(product);
+    setEditForm({name:product.name||"",category:product.category||"",description:product.description||"",price:String(product.price??""),oldPrice:product.old_price==null?"":String(product.old_price),isActive:product.is_active===true});
+    setEditImage(null);setResults([]);setError("");setNotice("");
+  }
+
+  async function savePublishedProduct(event) {
+    event.preventDefault();if(!editingProduct||!editForm)return;
+    setBusy(true);setError("");setNotice("");
+    try {
+      const token=await getAccessToken();
+      await updateCatalogPublishedProduct({data:{token,productId:editingProduct.id,...editForm}});
+      if(editImage?.imageKey){
+        await adminAddProductImage({data:{token,productId:editingProduct.id,storageKey:editImage.imageKey,altText:editForm.name,isPrimary:true}});
       }
-      await loadWorkspace();
-      setNotice("Brouillon supprimé.");
-    } catch (cause) {
-      setNotice(cause.message || "Impossible de supprimer ce brouillon.");
-    } finally {
-      setBusy(false);
-    }
+      setEditingProduct(null);setEditForm(null);setEditImage(null);setResults([]);
+      await loadWorkspace();setNotice("Fiche mise à jour. Les quantités de stock restent gérées par l'inventaire.");
+    } catch(cause){setError(cause.message||"La modification n'a pas pu être terminée.");}
+    finally{setBusy(false);}
   }
 
   return (
-    <section className="commerce-panel staff-section">
-      <div className="staff-section-heading">
-        <div>
-          <span className="section-kicker">PUBLICATION DU CATALOGUE</span>
-          <h2>Créer une fiche produit</h2>
-        </div>
-        <span className="staff-count">{savedDrafts.length} brouillon(s)</span>
+    <section id="staff-catalog" className="commerce-panel staff-section catalog-workspace">
+      <div className="staff-section-heading catalog-heading">
+        <div><span className="section-kicker">ATELIER CATALOGUE</span><h2>Gestion des fiches produits</h2><p>Préparez les fiches, conservez les brouillons et maintenez les informations commerciales du catalogue.</p></div>
+        <button type="button" className="text-button" disabled={busy} onClick={()=>void loadWorkspace()}>Actualiser</button>
       </div>
-      <p className="muted-note">
-        Recherchez une photo utilisable commercialement, importez-la dans Lama Market,
-        complétez la fiche puis publiez. Les clients verront la photo directement dans la boutique.
-      </p>
-      {error && <p className="form-message" role="alert">{error}</p>}
-      {notice && <p className="form-message" role="status">{notice}</p>}
-
-      <div className="product-image-search-toolbar">
-        <div>
-          <strong>Vous n'avez pas de bonne photo ?</strong>
-          <small>Recherchez par nom de produit. Les images proposées sont filtrées selon leurs licences.</small>
-        </div>
-        <button type="button" className="account-submit" disabled={busy || searchBusy || draft.name.trim().length < 2} onClick={() => searchImages(1)}>
-          {searchBusy ? "Recherche…" : "Rechercher une photo"}
-        </button>
+      <div className="catalog-tabs" role="tablist" aria-label="Outils du catalogue">
+        {tabs.map(tab=><button key={tab.id} type="button" role="tab" aria-selected={activeTab===tab.id} className={activeTab===tab.id?"is-active":""} onClick={()=>setActiveTab(tab.id)}>{tab.label}{tab.id==="drafts"&&<span>{savedDrafts.length}</span>}{tab.id==="published"&&<span>{products.length}</span>}</button>)}
       </div>
+      {error&&<p className="catalog-error" role="alert">{error}</p>}
+      {notice&&<p className="catalog-notice" role="status">{notice}</p>}
+      {loading&&<p className="catalog-empty">Chargement de l'atelier catalogue…</p>}
 
-      {results.length > 0 && <>
-        <div className="product-image-results" aria-label="Résultats de recherche d'images">
-          {results.map(image => (
-            <article className="product-image-result" key={image.id}>
-              <img src={image.thumbnail} alt={image.title || "Photo de produit"} loading="lazy" />
-              <div className="product-image-result-info">
-                <strong>{image.title}</strong>
-                <small>{image.creator} · {image.license?.toUpperCase()} {image.licenseVersion}</small>
-                {image.sourceUrl && <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Voir la provenance</a>}
-              </div>
-              <button type="button" className="account-submit" disabled={busy} onClick={() => chooseImage(image)}>Utiliser cette photo</button>
-            </article>
-          ))}
-        </div>
-        <div className="address-actions">
-          <button type="button" className="text-button" disabled={searchBusy || resultPage <= 1} onClick={() => searchImages(resultPage - 1)}>Précédent</button>
-          <span className="muted-note">Page {resultPage} · {resultTotal} résultat(s)</span>
-          <button type="button" className="text-button" disabled={searchBusy || resultPage * 20 >= resultTotal} onClick={() => searchImages(resultPage + 1)}>Suivant</button>
-        </div>
-      </>}
-
-      {draft.imageUrl && <div className="admin-image-preview-wrap">
-        <img src={draft.imageUrl} alt={"Aperçu de " + (draft.name || "la photo choisie")} className="admin-image-preview" />
-        <div className="product-image-credit">
-          <strong>Photo importée dans Lama Market</strong>
-          <small>{draft.imageCreator} · {draft.imageLicense}</small>
-          {draft.imageSourceUrl && <a href={draft.imageSourceUrl} target="_blank" rel="noopener noreferrer">Source de l'image</a>}
-          {draft.imageLicenseUrl && <a href={draft.imageLicenseUrl} target="_blank" rel="noopener noreferrer">Conditions de licence</a>}
-        </div>
+      {!loading&&activeTab==="create"&&<div className="catalog-panel-body">
+        {draftId&&<div className="catalog-editing-label">Brouillon en cours de modification</div>}
+        <div className="catalog-image-tools"><div><strong>Photothèque autorisée</strong><small>Les résultats affichent leur auteur et leur licence. Les images sont importées dans le stockage du marché.</small></div><button type="button" className="text-button" disabled={busy||searchBusy||draft.name.trim().length<2} onClick={()=>searchImages("draft",1)}>{searchBusy&&imageTarget==="draft"?"Recherche…":"Rechercher une photo"}</button></div>
+        {imageTarget==="draft"&&results.length>0&&<ImageResults results={results} busy={busy} onChoose={importImage} page={resultPage} total={resultTotal} searchBusy={searchBusy} onPage={page=>searchImages("draft",page)}/>}
+        {draft.imageUrl&&<ImagePreview imageUrl={draft.imageUrl} creator={draft.imageCreator} license={draft.imageLicense} sourceUrl={draft.imageSourceUrl} licenseUrl={draft.imageLicenseUrl}/>}
+        <form className="account-form catalog-form" onSubmit={saveDraft}>
+          <div className="form-two"><label>Nom du produit<input required maxLength={180} value={draft.name} onChange={event=>updateDraft("name",event.target.value)}/></label><label>Catégorie<select required value={draft.category} onChange={event=>updateDraft("category",event.target.value)}><option value="">Choisir une catégorie</option>{categories.map(category=><option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label></div>
+          <div className="form-two"><label>Prix de vente (HTG)<input type="number" min="0" step="0.01" required value={draft.price} onChange={event=>updateDraft("price",event.target.value)}/></label><label>Prix normal (facultatif)<input type="number" min="0" step="0.01" value={draft.oldPrice} onChange={event=>updateDraft("oldPrice",event.target.value)}/></label></div>
+          <label>Référence / SKU<input maxLength={80} value={draft.sku} onChange={event=>updateDraft("sku",event.target.value)}/></label>
+          <label>Description<textarea maxLength={2000} rows={4} value={draft.description} onChange={event=>updateDraft("description",event.target.value)}/></label>
+          <div className="catalog-separation-note">La fiche est publiée avec un stock initial à zéro. L'équipe d'inventaire gère les quantités et les seuils d'alerte.</div>
+          <div className="catalog-form-actions"><button type="submit" className="text-button" disabled={busy}>{busy?"Enregistrement…":"Enregistrer le brouillon"}</button><button type="button" className="account-submit" disabled={busy} onClick={publishDraft}>{busy?"Traitement…":"Publier la fiche"}</button></div>
+        </form>
       </div>}
 
-      <form className="account-form" onSubmit={saveDraft}>
-        <div className="form-two">
-          <label>Nom du produit
-            <input required maxLength={180} value={draft.name} onChange={event => update("name", event.target.value)} />
-          </label>
-          <label>Catégorie
-            <select required value={draft.category} onChange={event => update("category", event.target.value)}>
-              <option value="">Choisir une catégorie</option>
-              {categories.map(category => <option key={category.slug} value={category.slug}>{category.name}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="form-two">
-          <label>Prix de vente (HTG)
-            <input type="number" min="0" step="0.01" required value={draft.price} onChange={event => update("price", event.target.value)} />
-          </label>
-          <label>Prix normal (facultatif)
-            <input type="number" min="0" step="0.01" value={draft.oldPrice} onChange={event => update("oldPrice", event.target.value)} />
-          </label>
-        </div>
-        <div className="form-two">
-          <label>Stock initial
-            <input type="number" min="0" step="1" required value={draft.stock} onChange={event => update("stock", event.target.value)} />
-          </label>
-          <label>Référence / SKU
-            <input maxLength={80} value={draft.sku} onChange={event => update("sku", event.target.value)} />
-          </label>
-        </div>
-        <label>Description
-          <textarea maxLength={2000} rows={4} value={draft.description} onChange={event => update("description", event.target.value)} />
-        </label>
-        <label>Photo choisie
-          <input readOnly value={draft.imageKey ? "Photo importée et prête à publier" : "Aucune photo choisie"} />
-        </label>
-        <div className="address-actions">
-          <button type="submit" className="text-button" disabled={busy}>Enregistrer le brouillon</button>
-          <button type="button" className="account-submit" disabled={busy} onClick={publishDraft}>Publier le produit</button>
-        </div>
-      </form>
+      {!loading&&activeTab==="drafts"&&<div className="catalog-panel-body">
+        <div className="catalog-list-heading"><div><h3>Brouillons enregistrés</h3><p>Chaque brouillon reste associé au membre qui l'a créé.</p></div><strong>{savedDrafts.length}</strong></div>
+        {savedDrafts.map(item=><article className="catalog-list-row" key={item.id}><div><strong>{item.payload?.name||"Produit sans nom"}</strong><small>{categories.find(category=>category.slug===item.payload?.category)?.name||item.payload?.category||"Catégorie à renseigner"} · Modifié le {new Date(item.updated_at).toLocaleString("fr-HT")}</small></div><div className="catalog-row-actions"><button type="button" className="text-button" disabled={busy} onClick={()=>openDraft(item)}>Reprendre</button><button type="button" className="text-button" disabled={busy} onClick={()=>removeDraft(item.id)}>Supprimer</button></div></article>)}
+        {!savedDrafts.length&&<p className="catalog-empty">Aucun brouillon enregistré.</p>}
+        <button type="button" className="account-submit catalog-create-shortcut" onClick={()=>{setDraft(emptyDraft);setDraftId("");setActiveTab("create");}}>Créer une nouvelle fiche</button>
+      </div>}
 
-      {savedDrafts.length > 0 && <div className="staff-stock-list">
-        <h3>Brouillons enregistrés</h3>
-        {savedDrafts.map(item => (
-          <div className="staff-stock-row" key={item.id}>
-            <div className="staff-stock-info">
-              <strong>{item.payload?.name || "Produit sans nom"}</strong>
-              <small>Modifié le {new Date(item.updated_at).toLocaleString("fr-FR")}</small>
-            </div>
-            <button type="button" className="text-button" disabled={busy} onClick={() => openDraft(item)}>Reprendre</button>
-            <button type="button" className="text-button" disabled={busy} onClick={() => removeDraft(item.id)}>Supprimer</button>
+      {!loading&&activeTab==="published"&&<div className="catalog-panel-body">
+        {editingProduct?(
+          <div className="catalog-editor-panel">
+            <div className="catalog-list-heading"><div><h3>Modifier la fiche</h3><p>{editingProduct.name}</p></div><button type="button" className="text-button" disabled={busy} onClick={()=>{setEditingProduct(null);setEditForm(null);setEditImage(null);setResults([]);}}>Fermer</button></div>
+            <div className="catalog-image-tools"><div><strong>Photo principale</strong><small>Une nouvelle photo importée remplacera la photo principale actuelle.</small></div><button type="button" className="text-button" disabled={busy||searchBusy||(editForm?.name||"").trim().length<2} onClick={()=>searchImages("edit",1)}>{searchBusy&&imageTarget==="edit"?"Recherche…":"Rechercher une photo"}</button></div>
+            {imageTarget==="edit"&&results.length>0&&<ImageResults results={results} busy={busy} onChoose={importImage} page={resultPage} total={resultTotal} searchBusy={searchBusy} onPage={page=>searchImages("edit",page)}/>}
+            {editImage?.imageUrl&&<ImagePreview imageUrl={editImage.imageUrl} creator={editImage.imageCreator} license={editImage.imageLicense} sourceUrl={editImage.imageSourceUrl} licenseUrl={editImage.imageLicenseUrl}/>}
+            <form className="account-form catalog-form" onSubmit={savePublishedProduct}>
+              <div className="form-two"><label>Nom du produit<input required maxLength={180} value={editForm.name} onChange={event=>updateEdit("name",event.target.value)}/></label><label>Catégorie<select required value={editForm.category} onChange={event=>updateEdit("category",event.target.value)}><option value="">Choisir une catégorie</option>{categories.map(category=><option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label></div>
+              <div className="form-two"><label>Prix de vente (HTG)<input type="number" min="0" step="0.01" required value={editForm.price} onChange={event=>updateEdit("price",event.target.value)}/></label><label>Prix normal<input type="number" min="0" step="0.01" value={editForm.oldPrice} onChange={event=>updateEdit("oldPrice",event.target.value)}/></label></div>
+              <label>Description<textarea maxLength={2000} rows={4} value={editForm.description} onChange={event=>updateEdit("description",event.target.value)}/></label>
+              <label className="catalog-active-toggle"><input type="checkbox" checked={editForm.isActive} onChange={event=>updateEdit("isActive",event.target.checked)}/> Fiche active et publiée dans le catalogue</label>
+              <p className="catalog-separation-note">Le stock et les seuils d'alerte ne sont pas modifiables dans cet espace. Ils relèvent de l'inventaire.</p>
+              <div className="catalog-form-actions"><button type="submit" className="account-submit" disabled={busy}>{busy?"Enregistrement…":"Enregistrer les modifications"}</button></div>
+            </form>
           </div>
-        ))}
+        ):(
+          <>
+            <div className="catalog-toolbar"><label>Rechercher un produit<input type="search" value={publishedSearch} onChange={event=>setPublishedSearch(event.target.value)} placeholder="Nom ou catégorie"/></label><label>État<select value={publishedFilter} onChange={event=>setPublishedFilter(event.target.value)}><option value="all">Tous</option><option value="active">Actifs</option><option value="inactive">Masqués</option></select></label></div>
+            <div className="catalog-published-list">
+              {visibleProducts.map(product=><article className="catalog-list-row catalog-published-row" key={product.id}><div className="catalog-product-identity">{product.image_url&&<img src={product.image_url} alt="" loading="lazy"/>}<div><strong>{product.name}</strong><small>{product.category} · {money.format(Number(product.price||0))}</small><span className={product.is_active?"catalog-state is-active":"catalog-state"}>{product.is_active?"Actif":"Masqué"}</span></div></div><button type="button" className="text-button" disabled={busy} onClick={()=>beginEdit(product)}>Modifier</button></article>)}
+              {!visibleProducts.length&&<p className="catalog-empty">Aucun produit ne correspond à cette recherche.</p>}
+            </div>
+          </>
+        )}
       </div>}
     </section>
   );
+}
+
+function ImageResults({results,busy,onChoose,page,total,searchBusy,onPage}) {
+  return <><div className="catalog-image-results">{results.map(image=><article className="catalog-image-result" key={image.id}><img src={image.thumbnail} alt={image.title||"Photo de produit"} loading="lazy"/><div><strong>{image.title}</strong><small>{image.creator} · {image.license?.toUpperCase()} {image.licenseVersion}</small>{image.sourceUrl&&<a href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Consulter la provenance</a>}</div><button type="button" className="text-button" disabled={busy} onClick={()=>onChoose(image)}>Importer</button></article>)}</div><div className="catalog-pagination"><button type="button" className="text-button" disabled={searchBusy||page<=1} onClick={()=>onPage(page-1)}>Précédent</button><small>Page {page} · {total} résultat(s)</small><button type="button" className="text-button" disabled={searchBusy||page*20>=total} onClick={()=>onPage(page+1)}>Suivant</button></div></>;
+}
+
+function ImagePreview({imageUrl,creator,license,sourceUrl,licenseUrl}) {
+  return <div className="catalog-image-preview"><img src={imageUrl} alt="Aperçu de la photo importée"/><div><strong>Photo importée et hébergée dans le marché</strong><small>{creator||"Auteur non précisé"} · {license||"Licence non précisée"}</small>{sourceUrl&&<a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source originale</a>}{licenseUrl&&<a href={licenseUrl} target="_blank" rel="noopener noreferrer">Conditions de licence</a>}</div></div>;
 }
