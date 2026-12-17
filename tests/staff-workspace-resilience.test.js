@@ -96,7 +96,7 @@ test("staff receive only the workspaces assigned by their active role", async ()
   const workspace = commerce.slice(start, end);
   assert.match(workspace, /const capabilities = \{/);
   assert.match(workspace, /orders: canSeeOrders/);
-  assert.match(workspace, /const canPrepareOrders = \\["admin","manager","fulfillment"\\]\\.includes\\(staff\\.staffRole\\)/);
+  assert.match(workspace, /const canPrepareOrders = \["admin","manager","fulfillment"\]\.includes\(staff\.staffRole\)/);
   assert.match(workspace, /payments: canSeePayments/);
   assert.match(workspace, /inventory: canSeeProducts/);
   assert.match(workspace, /catalog: staff\.staffRole === "catalog_editor"/);
