@@ -837,7 +837,7 @@ function AdminPage(){
 
     <section className="commerce-panel" data-admin-panel="team" hidden={activeTab!=="team"}>
      <h2>Gestion des employés et responsabilités</h2>
-     <p className="muted-note">La personne doit d'abord créer son compte Lama Market avec son adresse e-mail.</p>
+     <p className="muted-note">La personne doit d'abord créer son compte Lama Market. Après nomination, elle ne voit que l'espace lié à sa responsabilité. Vous pouvez modifier cette responsabilité à tout moment.</p>
      <form className="account-form" onSubmit={createStaff}>
       <div className="form-two">
        <label>E-mail du compte<input type="email" required value={newStaff.email} onChange={e=>setNewStaff({...newStaff,email:e.target.value})}/></label>
@@ -846,15 +846,15 @@ function AdminPage(){
       <div className="form-two">
        <label>Téléphone<input value={newStaff.phone} onChange={e=>setNewStaff({...newStaff,phone:e.target.value})}/></label>
        <label>Responsabilité<select value={newStaff.staffRole} onChange={e=>setNewStaff({...newStaff,staffRole:e.target.value})}>
-        <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option>
+        <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor">Publication · création de produits</option>
        </select></label>
       </div>
       <button className="account-submit" disabled={busy}>Ajouter à l'équipe</button>
      </form>
      {staff.map(person=><div className="table-line" key={person.user_id}>
       <span><strong>{person.display_name}</strong><small>{person.email} · {person.phone||"Sans téléphone"}</small></span>
-      <select value={person.staff_role} disabled={busy} onChange={e=>updateStaff(person,{staffRole:e.target.value})}>
-       <option value="manager">Responsable de magasin</option><option value="cashier">Caisse</option><option value="inventory">Inventaire</option><option value="fulfillment">Préparation des commandes</option>
+      <select value={person.staff_role} disabled={busy} aria-label={`Responsabilité de ${person.display_name}`} onChange={e=>updateStaff(person,{staffRole:e.target.value})}>
+       <option value="manager">Responsable de magasin · accès général</option><option value="cashier">Caisse · commandes et paiements</option><option value="inventory">Inventaire · produits et stocks</option><option value="fulfillment">Préparation · traitement des commandes</option><option value="catalog_editor">Publication · création de produits</option>
       </select>
       <button className="text-button" disabled={busy} onClick={()=>updateStaff(person,{isActive:!person.is_active})}>{person.is_active?"Désactiver":"Réactiver"}</button>
      </div>)}
@@ -890,7 +890,11 @@ function AdminPage(){
      {data.clientSectionErrors?.includes("notifications")&&<p className="muted-note">Les alertes n’ont pas pu être chargées. Réessayez l’actualisation.</p>}
      {!data.clientSectionErrors?.includes("notifications")&&!adminNotifications.length&&<p className="muted-note">Aucune alerte administrative enregistrée.</p>}
     </section>
-    <section className="commerce-panel" data-admin-panel="orders" hidden={activeTab!=="orders"}><h2>Commandes récentes</h2>
+    <section className="commerce-panel" data-admin-panel="orders" hidden={activeTab!=="orders"}>
+     <div className="admin-order-board-heading">
+      <div><h2>Commandes récentes</h2><p>La préparation détaillée et le suivi par étape sont disponibles dans l’espace de travail attribué à l’équipe.</p></div>
+      <Link to="/equipe" className="text-button">Ouvrir l’espace de préparation</Link>
+     </div>
      {data.orders.map(o=><div className="admin-order-line" key={o.id}><div><strong>{o.order_number}</strong><small>{o.status} · {o.payment_status} · {o.delivery_status}</small></div><strong>{money.format(Number(o.total))}</strong>
       <select value={o.status} disabled={busy||["completed","cancelled"].includes(o.status)} onChange={e=>act(adminUpdateOrderStatus,{orderId:o.id,status:e.target.value})}><option value="confirmed">Confirmée</option><option value="preparing">En préparation</option><option value="ready_for_delivery">Prête à livrer</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select>
      </div>)}
