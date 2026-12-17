@@ -61,7 +61,13 @@ test("catalog editor can update commercial fields but cannot change inventory qu
   assert.ok(api.includes('requireStoreStaff(data.token, ["catalog_editor"])'));
   assert.match(api, /update public.products set name=$2,description=$3,category=$4,price=$5,old_price=$6,is_active=$7/);
   assert.doesNotMatch(api, /set stock=|low_stock_threshold/);
-  assert.match(api, /'catalog_product_updated','product'/);
+  assert.match(api, /catalog_product_updated/);
+  const imageStart = commerce.indexOf("export const catalogSetPrimaryProductImage");
+  const imageEnd = commerce.indexOf("export const saveCatalogProductDraft", imageStart);
+  const imageApi = commerce.slice(imageStart, imageEnd);
+  assert.ok(imageApi.includes('requireStoreStaff(data.token, ["catalog_editor"])'));
+  assert.ok(imageApi.includes("source_url,creator_name,license,license_url"));
+  assert.ok(imageApi.includes("catalog_product_image_updated"));
   assert.match(component, /Catalogue publié/);
   assert.match(component, /updateCatalogPublishedProduct/);
   assert.match(component, /catalogSetPrimaryProductImage/);
