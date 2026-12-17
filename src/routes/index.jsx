@@ -193,14 +193,12 @@ function HomePage() {
         return (
           <div
             className="store-announcement-float"
-            onMouseEnter={() => setAnnouncementPaused(true)}
-            onMouseLeave={() => setAnnouncementPaused(false)}
             onFocus={() => setAnnouncementPaused(true)}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setAnnouncementPaused(false);
             }}
           >
-            <Link to="/annonce" className="store-announcement-teaser" aria-label="Ouvrir les annonces de Lama Market" aria-live="off">
+            <Link to="/annonce" search={{ id: currentAnnouncement.id }} className="store-announcement-teaser" aria-label={`Ouvrir l’annonce : ${currentAnnouncement.text}`} aria-live="off">
               <img src={currentAnnouncement.flyerUrl} alt="" loading="lazy" />
               <span className="store-announcement-teaser-copy">
                 <small>Annonce {announcements.length > 1 ? (announcementIndex + 1) + " / " + announcements.length : "Lama Market"}</small>
