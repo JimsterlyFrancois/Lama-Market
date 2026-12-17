@@ -76,7 +76,10 @@ function AdminPage(){
  const [dailyRouteReports,setDailyRouteReports]=useState([]),[dailyRouteReportError,setDailyRouteReportError]=useState("");
  const [storeLocation,setStoreLocation]=useState({label:"Lama Market",latitude:"",longitude:""}),[storeLocationBusy,setStoreLocationBusy]=useState(false),[storeLocationCaptureNote,setStoreLocationCaptureNote]=useState("");
  const [storeLocationAccuracy,setStoreLocationAccuracy]=useState(null);
- const [storeAnnouncement,setStoreAnnouncement]=useState({text:"",flyerUrl:"",isActive:false});
+ const [storeAnnouncements,setStoreAnnouncements]=useState([]);
+ const [storeAnnouncement,setStoreAnnouncement]=useState({id:"",text:"",flyerUrl:"",isActive:false});
+ const [editingAnnouncementId,setEditingAnnouncementId]=useState("");
+ const [announcementEditorInitialized,setAnnouncementEditorInitialized]=useState(false);
 
  const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
  async function load(){
@@ -153,7 +156,15 @@ function AdminPage(){
      setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
      setStoreLocationAccuracy(null);
     }
-    if(isReady("announcement"))setStoreAnnouncement(byKey.announcement.value||{text:"",flyerUrl:"",isActive:false});
+    if(isReady("announcement")){
+     const savedAnnouncements=Array.isArray(byKey.announcement.value)?byKey.announcement.value:[];
+     setStoreAnnouncements(savedAnnouncements);
+     if(!announcementEditorInitialized&&savedAnnouncements.length){
+      setStoreAnnouncement(savedAnnouncements[0]);
+      setEditingAnnouncementId(savedAnnouncements[0].id||"");
+     }
+     setAnnouncementEditorInitialized(true);
+    }
      if(isReady("categories"))setCategories(byKey.categories.value);
     if(isReady("customers"))setCustomers(byKey.customers.value);
     if(isReady("coupons"))setCoupons(byKey.coupons.value);
@@ -361,15 +372,42 @@ function AdminPage(){
    }catch(error){setMessage(error.message||"Import du flyer impossible.");}
    finally{setBusy(false);event.target.value="";}
   }
+  function startNewAnnouncement(){
+   setEditingAnnouncementId("");
+   setStoreAnnouncement({id:"",text:"",flyerUrl:"",isActive:false});
+  }
+  function editStoreAnnouncement(announcement){
+   setEditingAnnouncementId(announcement.id||"");
+   setStoreAnnouncement({...announcement});
+  }
+  async function toggleStoreAnnouncement(announcement){
+   const next=storeAnnouncements.map(item=>item.id===announcement.id?{...item,isActive:!item.isActive}:item);
+   const ok=await act(saveStorefrontAnnouncement,{announcements:next},announcement.isActive?"Annonce retirée de l’accueil.":"Annonce publiée.");
+   if(ok)setStoreAnnouncements(next);
+  }
   async function saveAnnouncement(event){
    event.preventDefault();
-   await act(saveStorefrontAnnouncement,{
-    text:storeAnnouncement.text,
-    flyerUrl:storeAnnouncement.flyerUrl,
-    isActive:storeAnnouncement.isActive,
-   },"Annonce enregistrée.");
+   const text=storeAnnouncement.text.trim();
+   if(!text){setMessage("Rédigez le texte de l’annonce avant de l’enregistrer.");return;}
+   if(storeAnnouncement.isActive&&!storeAnnouncement.flyerUrl){
+    setMessage("Ajoutez un flyer avant de publier cette annonce.");
+    return;
+   }
+   const id=editingAnnouncementId||storeAnnouncement.id||(
+    window.crypto?.randomUUID?.()||("annonce-"+Date.now()+"-"+Math.random().toString(36).slice(2,8))
+   );
+   const saved={...storeAnnouncement,id,text};
+   const next=editingAnnouncementId
+    ?storeAnnouncements.map(item=>item.id===editingAnnouncementId?saved:item)
+    :[...storeAnnouncements,saved];
+   const ok=await act(saveStorefrontAnnouncement,{announcements:next},"Annonce enregistrée.");
+   if(ok){
+    setStoreAnnouncements(next);
+    setStoreAnnouncement(saved);
+    setEditingAnnouncementId(id);
+   }
   }
-  async function captureStoreLocation(){
+    async function captureStoreLocation(){
   setStoreLocationBusy(true);
   setStoreLocationAccuracy(null);
   setStoreLocationCaptureNote("Localisation active : les coordonnées et l'aperçu se mettront à jour dès réception du premier relevé GPS…");
@@ -580,21 +618,44 @@ function AdminPage(){
      </section>
      <section className="commerce-panel admin-announcement-panel" data-admin-panel="announcement" hidden={activeTab!=="announcement"}>
       <div className="admin-cover-heading">
-       <div><h2>Annonce et flyer de la boutique</h2><p>Une petite vignette discrète apparaîtra sur l’accueil. En cliquant dessus, les visiteurs ouvriront une page dédiée avec le texte et le flyer en grand.</p></div>
-       <span className={storeAnnouncement.isActive?"cover-current-label":"staff-count"}>{storeAnnouncement.isActive?"Annonce publiée":"Annonce non publiée"}</span>
+       <div>
+        <h2>Annonces de la boutique</h2>
+        <p>Publiez plusieurs annonces. Les annonces actives alternent discrètement sur l’accueil, à côté du bouton clair/sombre.</p>
+       </div>
+       <span className={storeAnnouncements.some(item=>item.isActive)?"cover-current-label":"staff-count"}>
+        {storeAnnouncements.filter(item=>item.isActive).length} publiée(s) · {storeAnnouncements.length} au total
+       </span>
+      </div>
+      <div className="admin-announcement-list">
+       {storeAnnouncements.map((item,index)=><article className={"admin-announcement-item"+(editingAnnouncementId===item.id?" is-selected":"")} key={item.id}>
+        {item.flyerUrl&&<img src={item.flyerUrl} alt="" loading="lazy"/>}
+        <div className="admin-announcement-item-copy">
+         <strong>{item.text||("Annonce "+(index+1))}</strong>
+         <small>{item.isActive?"Visible sur l’accueil":"Masquée de l’accueil"}</small>
+        </div>
+        <div className="admin-announcement-item-actions">
+         <button type="button" className="text-button" disabled={busy} onClick={()=>editStoreAnnouncement(item)}>Modifier</button>
+         <button type="button" className="text-button" disabled={busy||(!item.isActive&&(!item.text||!item.flyerUrl))} onClick={()=>toggleStoreAnnouncement(item)}>{item.isActive?"Masquer":"Publier"}</button>
+        </div>
+       </article>)}
+       {!storeAnnouncements.length&&<p className="muted-note">Aucune annonce enregistrée. Créez la première annonce ci-dessous.</p>}
+      </div>
+      <div className="admin-announcement-editor-heading">
+       <h3>{editingAnnouncementId?"Modifier l’annonce":"Nouvelle annonce"}</h3>
+       <button type="button" className="text-button" disabled={busy} onClick={startNewAnnouncement}>+ Nouvelle annonce</button>
       </div>
       <form className="account-form" onSubmit={saveAnnouncement}>
-       <label>Texte à afficher<textarea rows="4" maxLength="700" required value={storeAnnouncement.text} onChange={event=>setStoreAnnouncement(current=>({...current,text:event.target.value}))} placeholder="Rédigez votre message pour les visiteurs de Lama Market."/></label>
+       <label>Texte à afficher<textarea rows="3" maxLength="700" required value={storeAnnouncement.text} onChange={event=>setStoreAnnouncement(current=>({...current,text:event.target.value}))} placeholder="Rédigez votre message pour les visiteurs de Lama Market."/></label>
        <label>Choisir le flyer (PNG, JPG, WebP ou GIF · 5 Mo maximum)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadAnnouncementFlyer} disabled={busy}/></label>
        {storeAnnouncement.flyerUrl&&<img className="admin-announcement-flyer-preview" src={storeAnnouncement.flyerUrl} alt="Aperçu du flyer de l’annonce"/>}
        <label className="check-label"><input type="checkbox" checked={storeAnnouncement.isActive} onChange={event=>setStoreAnnouncement(current=>({...current,isActive:event.target.checked}))}/> Afficher cette annonce sur l’accueil de la boutique</label>
        <div className="admin-announcement-actions">
-        <button className="account-submit" disabled={busy||!storeAnnouncement.text.trim()||!storeAnnouncement.flyerUrl}>{busy?"Enregistrement…":"Enregistrer l’annonce"}</button>
+        <button className="account-submit" disabled={busy||!storeAnnouncement.text.trim()||(storeAnnouncement.isActive&&!storeAnnouncement.flyerUrl)}>{busy?"Enregistrement…":"Enregistrer l’annonce"}</button>
        </div>
       </form>
-      <p className="muted-note">Pour retirer une annonce déjà publiée, décochez « Afficher cette annonce », puis enregistrez. Le texte et le flyer restent conservés comme brouillon.</p>
+      <p className="muted-note">Les annonces masquées restent enregistrées. Une annonce publiée doit comporter un texte et un flyer.</p>
      </section>
-    <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
+<div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats?.total_orders??"—"}/><Stat label="Commandes actives" value={data.stats?.active_orders??"—"}/>
      <Stat label="Recettes encaissées" value={data.stats?.revenue==null?"—":money.format(Number(data.stats.revenue))}/><Stat label="Alertes de stock" value={data.sectionErrors?.includes("lowStock")?"—":data.lowStock.length}/>
      <Stat label="Clients" value={data.clientSectionErrors?.includes("customers")?"—":customers.length}/><Stat label="Livreurs actifs" value={data.sectionErrors?.includes("couriers")?"—":data.couriers.filter(c=>c.is_active).length}/>
