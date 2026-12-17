@@ -44,6 +44,7 @@ function dateLabel(value) {
 
 export default function CashierWorkspace({
   payments = [],
+  cashQueue = [],
   unavailable = false,
   busy = false,
   onRefresh,
@@ -54,8 +55,8 @@ export default function CashierWorkspace({
   const [notice, setNotice] = useState("");
 
   const pendingCash = useMemo(
-    () => payments.filter(canCollect),
-    [payments],
+    () => cashQueue.filter(canCollect),
+    [cashQueue],
   );
   const collectedCash = useMemo(
     () => payments.filter(item => item.status === "cash_collected" || item.status === "paid"),
