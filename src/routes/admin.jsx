@@ -16,6 +16,7 @@ import {
  adminSetPrimaryProductImage,adminDeleteProductImage,adminGetProductStockHistory,
  adminReleaseExpiredReservations,adminListPayments,adminCreateRefund,adminUpdateRefund,
  getRefundProofUploadUrl,getRefundProofDownloadUrl,adminListNotifications,adminReconcilePendingPayments,
+ getAdminStorefrontAnnouncement,getAnnouncementFlyerUploadUrl,saveStorefrontAnnouncement,
  searchProductImages,adminImportProductImage,
 } from "../lib/commerce";
 export const Route=createFileRoute("/admin")({component:AdminPage});
@@ -25,7 +26,7 @@ const ADMIN_TABS=[
  {id:"overview",label:"Vue d'ensemble"},{id:"products",label:"Produits"},{id:"orders",label:"Commandes"},
  {id:"delivery",label:"Livraisons"},{id:"field",label:"Mes livreurs sur le terrain"},{id:"team",label:"Équipe"},{id:"customers",label:"Clients"},
  {id:"payments",label:"Paiements"},{id:"promotions",label:"Promotions"},{id:"inventory",label:"Inventaire"},
- {id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
+ {id:"announcement",label:"Annonce"},{id:"notifications",label:"Notifications"},{id:"reports",label:"Rapports"},{id:"settings",label:"Paramètres"},
 ];
 const emptyZone={name:"",department:"",city:"Cap-Haïtien",area:"",fee:"",freeFrom:"",minDays:"1",maxDays:"3",isActive:true};
 const emptyCourier={email:"",displayName:"",phone:"",employmentType:"mandated"};
@@ -75,6 +76,7 @@ function AdminPage(){
  const [dailyRouteReports,setDailyRouteReports]=useState([]),[dailyRouteReportError,setDailyRouteReportError]=useState("");
  const [storeLocation,setStoreLocation]=useState({label:"Lama Market",latitude:"",longitude:""}),[storeLocationBusy,setStoreLocationBusy]=useState(false),[storeLocationCaptureNote,setStoreLocationCaptureNote]=useState("");
  const [storeLocationAccuracy,setStoreLocationAccuracy]=useState(null);
+ const [storeAnnouncement,setStoreAnnouncement]=useState({text:"",flyerUrl:"",isActive:false});
 
  const loadRequestRef=useRef(null),loadQueuedRef=useRef(false);
  async function load(){
@@ -90,6 +92,7 @@ function AdminPage(){
      ["deliveries","livraisons",()=>getAdminDeliveries({data:{token}})],
      ["reports","rapports",()=>getAdminReports({data:{token}})],
      ["appearance","paramètres de boutique",()=>getStorefrontSettings()],
+     ["announcement","annonce de la boutique",()=>getAdminStorefrontAnnouncement({data:{token}})],
      ["categories","catégories",()=>adminListCategories({data:{token}})],
      ["customers","clients",()=>adminListCustomers({data:{token}})],
      ["coupons","promotions",()=>adminListCoupons({data:{token}})],
@@ -150,7 +153,8 @@ function AdminPage(){
      setStoreLocation(appearance.storeLocation?{label:appearance.storeLocation.label||"Lama Market",latitude:String(appearance.storeLocation.latitude),longitude:String(appearance.storeLocation.longitude)}:{label:"Lama Market",latitude:"",longitude:""});
      setStoreLocationAccuracy(null);
     }
-    if(isReady("categories"))setCategories(byKey.categories.value);
+    if(isReady("announcement"))setStoreAnnouncement(byKey.announcement.value||{text:"",flyerUrl:"",isActive:false});
+     if(isReady("categories"))setCategories(byKey.categories.value);
     if(isReady("customers"))setCustomers(byKey.customers.value);
     if(isReady("coupons"))setCoupons(byKey.coupons.value);
     if(isReady("staff"))setStaff(byKey.staff.value);
@@ -340,7 +344,32 @@ function AdminPage(){
   }catch(e){setMessage(e.message||"Import de la couverture impossible.");}
   finally{setBusy(false);event.target.value="";}
  }
- async function captureStoreLocation(){
+ async function uploadAnnouncementFlyer(event){
+   const file=event.target.files?.[0];if(!file)return;
+   if(!["image/gif","image/png","image/jpeg","image/webp"].includes(file.type)){
+    setMessage("Le flyer doit être un PNG, JPG, WebP ou GIF.");event.target.value="";return;
+   }
+   if(file.size>5*1024*1024){setMessage("Le flyer doit peser 5 Mo maximum.");event.target.value="";return;}
+   setBusy(true);setMessage("");
+   try{
+    const token=await getAccessToken();
+    const signed=await getAnnouncementFlyerUploadUrl({data:{token,contentType:file.type,size:file.size}});
+    const response=await fetch(signed.uploadUrl,{method:"PUT",headers:signed.headers,body:file});
+    if(!response.ok)throw new Error("Le transfert du flyer a échoué.");
+    setStoreAnnouncement(current=>({...current,flyerUrl:signed.publicUrl}));
+    setMessage("Flyer chargé. Enregistrez ensuite l’annonce pour publier vos modifications.");
+   }catch(error){setMessage(error.message||"Import du flyer impossible.");}
+   finally{setBusy(false);event.target.value="";}
+  }
+  async function saveAnnouncement(event){
+   event.preventDefault();
+   await act(saveStorefrontAnnouncement,{
+    text:storeAnnouncement.text,
+    flyerUrl:storeAnnouncement.flyerUrl,
+    isActive:storeAnnouncement.isActive,
+   },"Annonce enregistrée.");
+  }
+  async function captureStoreLocation(){
   setStoreLocationBusy(true);
   setStoreLocationAccuracy(null);
   setStoreLocationCaptureNote("Localisation active : les coordonnées et l'aperçu se mettront à jour dès réception du premier relevé GPS…");
@@ -548,6 +577,22 @@ function AdminPage(){
        <button className="account-submit" disabled={busy||storeLocationBusy||!storeLocation.latitude||!storeLocation.longitude}>Enregistrer la position officielle</button>
       </form>
       <p className="muted-note">Conseil : capturez le GPS lorsque vous êtes physiquement à l'entrée de Lama Market. Vous pouvez ajuster les coordonnées manuellement avant l'enregistrement.</p>
+     </section>
+     <section className="commerce-panel admin-announcement-panel" data-admin-panel="announcement" hidden={activeTab!=="announcement"}>
+      <div className="admin-cover-heading">
+       <div><h2>Annonce et flyer de la boutique</h2><p>Une petite vignette discrète apparaîtra sur l’accueil. En cliquant dessus, les visiteurs ouvriront une page dédiée avec le texte et le flyer en grand.</p></div>
+       <span className={storeAnnouncement.isActive?"cover-current-label":"staff-count"}>{storeAnnouncement.isActive?"Annonce publiée":"Annonce non publiée"}</span>
+      </div>
+      <form className="account-form" onSubmit={saveAnnouncement}>
+       <label>Texte à afficher<textarea rows="4" maxLength="700" required value={storeAnnouncement.text} onChange={event=>setStoreAnnouncement(current=>({...current,text:event.target.value}))} placeholder="Rédigez votre message pour les visiteurs de Lama Market."/></label>
+       <label>Choisir le flyer (PNG, JPG, WebP ou GIF · 5 Mo maximum)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadAnnouncementFlyer} disabled={busy}/></label>
+       {storeAnnouncement.flyerUrl&&<img className="admin-announcement-flyer-preview" src={storeAnnouncement.flyerUrl} alt="Aperçu du flyer de l’annonce"/>}
+       <label className="check-label"><input type="checkbox" checked={storeAnnouncement.isActive} onChange={event=>setStoreAnnouncement(current=>({...current,isActive:event.target.checked}))}/> Afficher cette annonce sur l’accueil de la boutique</label>
+       <div className="admin-announcement-actions">
+        <button className="account-submit" disabled={busy||!storeAnnouncement.text.trim()||!storeAnnouncement.flyerUrl}>{busy?"Enregistrement…":"Enregistrer l’annonce"}</button>
+       </div>
+      </form>
+      <p className="muted-note">Pour retirer une annonce déjà publiée, décochez « Afficher cette annonce », puis enregistrez. Le texte et le flyer restent conservés comme brouillon.</p>
      </section>
     <div className="admin-stat-grid" data-admin-panel="overview" hidden={activeTab!=="overview"}>
      <Stat label="Commandes" value={data.stats?.total_orders??"—"}/><Stat label="Commandes actives" value={data.stats?.active_orders??"—"}/>
