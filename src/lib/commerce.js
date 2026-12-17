@@ -1098,7 +1098,8 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
   const requests = [
     ["orders", canSeeOrders ? () => db.query("select o.id,o.order_number,o.status,o.payment_status,o.delivery_status,o.total,o.created_at,coalesce(json_agg(json_build_object('name',oi.product_name,'quantity',oi.quantity)) filter(where oi.id is not null),'[]') items" + orderDetails + " from public.orders o left join public.order_items oi on oi.order_id=o.id where o.status not in ('completed','cancelled') group by o.id order by o.created_at asc limit 40").then(result => result.rows) : null],
     ["products", canSeeProducts ? () => db.query("select id,name,sku,stock,low_stock_threshold,is_active from public.products where deleted_at is null order by name limit 150").then(result => result.rows) : null],
-    ["payments", canSeePayments ? () => db.query("select p.id,p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at,p.created_at,o.order_number,o.payment_status,o.status order_status,o.delivery_status from public.payments p join public.orders o on o.id=p.order_id order by p.created_at desc limit 100").then(result => result.rows) : null],
+    ["payments", canSeePayments ? () => db.query("select p.id,p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at,p.created_at,o.order_number,o.payment_status,o.status order_status,o.delivery_status from public.payments p join public.orders o on o.id=p.order_id order by coalesce(p.paid_at,p.created_at) desc limit 100").then(result => result.rows) : null],
+    ["cashQueue", canSeePayments ? () => db.query("select p.id,p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at,p.created_at,o.order_number,o.payment_status,o.status order_status,o.delivery_status from public.payments p join public.orders o on o.id=p.order_id where p.method='cash_on_delivery' and p.status='pending' and o.payment_status='cash_due' and o.status not in ('completed','cancelled') and o.delivery_status in ('unassigned','assigned','preparing') order by p.created_at asc").then(result => result.rows) : null],
     ["profile", () => db.query('select display_name,staff_role,phone from public.staff_members where user_id=$1', [staff.id]).then(result => result.rows[0] || null)],
   ];
 
@@ -1119,6 +1120,7 @@ export const getStaffWorkspace = createServerFn({ method: "GET" }).validator((da
     orders: sections.orders.value,
     products: sections.products.value,
     payments: sections.payments.value,
+    cashQueue: sections.cashQueue.value,
     sectionErrors: results.filter(result => result.failed).map(result => result.key),
   };
 });
