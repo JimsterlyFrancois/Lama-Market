@@ -1174,3 +1174,258 @@ html[data-theme="dark"] .product-edit-form input[type="checkbox"] {
     padding-bottom: 8px;
   }
 }
+
+
+/* Floating rotating storefront announcements: compact beside the global theme switch. */
+.store-announcement-float {
+  position: fixed;
+  right: 176px;
+  bottom: 20px;
+  z-index: 1999;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: min(280px, calc(100vw - 205px));
+  min-width: 0;
+}
+.store-announcement-float .store-announcement-teaser {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  flex: 1 1 auto;
+  gap: 9px;
+  padding: 7px 10px;
+  border-color: rgba(110, 140, 118, .35);
+  background: rgba(255, 255, 255, .97);
+  box-shadow: 0 8px 26px rgba(12, 32, 20, .2);
+  backdrop-filter: blur(12px);
+}
+.store-announcement-float .store-announcement-teaser-copy {
+  min-width: 0;
+}
+.store-announcement-float .store-announcement-teaser-copy small {
+  font-size: 9px;
+  color: #64806b;
+}
+.store-announcement-float .store-announcement-teaser-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.store-announcement-float .store-announcement-teaser > img {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+.store-announcement-next {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border: 1px solid #dce6d7;
+  border-radius: 50%;
+  background: #fff;
+  color: #244a34;
+  box-shadow: 0 3px 12px rgba(0,0,0,.1);
+  cursor: pointer;
+}
+.store-announcement-next:hover {
+  background: #eaf2e4;
+}
+.store-announcement-next:focus-visible {
+  outline: 3px solid #8bad4e;
+  outline-offset: 2px;
+}
+html[data-theme="dark"] .store-announcement-float .store-announcement-teaser {
+  border-color: #425549;
+  background: rgba(27, 39, 32, .97);
+  color: #e5eee7;
+  box-shadow: 0 8px 26px rgba(0,0,0,.38);
+}
+html[data-theme="dark"] .store-announcement-float .store-announcement-teaser-copy small {
+  color: #b4d47a;
+}
+html[data-theme="dark"] .store-announcement-float .store-announcement-teaser-copy strong {
+  color: #e5eee7;
+}
+html[data-theme="dark"] .store-announcement-next {
+  border-color: #425549;
+  background: #1b2720;
+  color: #e5eee7;
+}
+html[data-theme="dark"] .store-announcement-next:hover {
+  background: #2b4031;
+}
+html[data-theme="dark"] .global-theme-toggle {
+  border-color: #425549;
+  background: #1b2720;
+  color: #e5eee7;
+}
+
+/* ADM multi-announcement editor. */
+.admin-announcement-list {
+  display: grid;
+  gap: 9px;
+  margin: 18px 0;
+}
+.admin-announcement-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border, #e2eadf);
+  border-radius: 13px;
+  background: var(--surface, #fff);
+}
+.admin-announcement-item.is-selected {
+  border-color: #78a45a;
+  box-shadow: 0 0 0 2px rgba(120, 164, 90, .12);
+}
+.admin-announcement-item > img {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: #edf2e9;
+}
+.admin-announcement-item-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.admin-announcement-item-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.admin-announcement-item-copy small {
+  color: var(--muted, #71816f);
+  font-size: 10px;
+}
+.admin-announcement-item-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+.admin-announcement-item-actions .text-button {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 11px;
+}
+.admin-announcement-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 24px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border, #e2eadf);
+}
+.admin-announcement-editor-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+html[data-theme="dark"] .admin-announcement-item {
+  border-color: #344b39;
+  background: #19271e;
+  color: #e5eee7;
+}
+html[data-theme="dark"] .admin-announcement-item.is-selected {
+  border-color: #78975e;
+  box-shadow: 0 0 0 2px rgba(180, 212, 122, .12);
+}
+html[data-theme="dark"] .admin-announcement-item-copy small {
+  color: #aab9ad;
+}
+html[data-theme="dark"] .admin-announcement-editor-heading {
+  border-top-color: #344b39;
+}
+
+/* The announcement reading page supports a sequence of full-size flyers. */
+.announcement-detail-list {
+  display: grid;
+  gap: 24px;
+}
+.announcement-detail-item {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #e2eadf;
+}
+.announcement-detail-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+html[data-theme="dark"] .announcement-detail-item {
+  border-bottom-color: #344b39;
+}
+@media (max-width: 640px) {
+  .global-floating-actions {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .global-theme-toggle {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .global-theme-toggle span {
+    display: none;
+  }
+  .store-announcement-float {
+    right: calc(68px + env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(236px, calc(100vw - 82px - env(safe-area-inset-right)));
+    gap: 4px;
+  }
+  .store-announcement-float .store-announcement-teaser {
+    min-height: 46px;
+    padding: 5px 7px;
+    gap: 7px;
+  }
+  .store-announcement-float .store-announcement-teaser > img {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .store-announcement-float .store-announcement-teaser-copy strong {
+    font-size: 10px;
+    -webkit-line-clamp: 2;
+  }
+  .store-announcement-next {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+  .admin-announcement-item {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .admin-announcement-item-copy {
+    flex-basis: calc(100% - 72px);
+  }
+  .admin-announcement-item-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .admin-announcement-item-actions .text-button {
+    flex: 1;
+  }
+}
