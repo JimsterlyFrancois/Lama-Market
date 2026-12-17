@@ -43,7 +43,7 @@ test("staff workspace keeps independent orders, stock and payment sections avail
   assert.match(workspace, /orders: sections\.orders\.value/);
   assert.match(workspace, /products: sections\.products\.value/);
   assert.match(workspace, /payments: sections\.payments\.value/);
-  assert.match(workspace, /cashQueue: sections\\.cashQueue\\.value/);
+  assert.ok(workspace.includes("cashQueue: sections.cashQueue.value"));
   assert.ok(workspace.includes('["cashQueue", canSeePayments ?'));
 });
 
