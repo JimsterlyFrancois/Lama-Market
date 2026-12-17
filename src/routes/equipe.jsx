@@ -6,9 +6,10 @@ import { retryTransientRequest } from "../lib/resilient-load";
 import StaffNav from "../components/staff/StaffNav";
 import CatalogWorkspace from "../components/staff/CatalogWorkspace";
 import InventoryWorkspace from "../components/staff/InventoryWorkspace";
+import CashierWorkspace from "../components/staff/CashierWorkspace";
 import {
   getStaffWorkspace, getMyAccessContext,
-  staffUpdateOrderStatus, staffAdjustStock,
+  staffUpdateOrderStatus, staffAdjustStock, staffUpdateStockThreshold, staffCollectCashPayment,
 } from "../lib/commerce";
 
 export const Route = createFileRoute("/equipe")({ component: StaffPage });
@@ -42,6 +43,7 @@ function StaffPage() {
   const loadRequestRef = useRef(null);
   const loadQueuedRef = useRef(false);
   const [orderSearch, setOrderSearch] = useState("");
+  const [orderNotes, setOrderNotes] = useState({});
 
   async function load() {
     if (loadRequestRef.current) {
@@ -121,8 +123,8 @@ function StaffPage() {
       const token = await getAccessToken();
       await fn({ data: { token, ...payload } });
       const refreshed = await load();
-      if (refreshed) setNotice("Mise à jour enregistrée.");
-      return refreshed;
+      setNotice(refreshed ? "Mise à jour enregistrée." : "Opération enregistrée. L’actualisation est temporairement indisponible ; réessayez.");
+      return true;
     } catch (error) {
       setNotice(error.message || "Opération impossible.");
       return false;
@@ -141,6 +143,12 @@ function StaffPage() {
     return String(order.order_number || "").toLowerCase().includes(query) ||
       (order.items || []).some(item => String(item.name || "").toLowerCase().includes(query));
   });
+  async function advanceOrder(orderId, status) {
+    const note = String(orderNotes[orderId] || "").trim();
+    const saved = await act(staffUpdateOrderStatus, { orderId, status, note });
+    if (saved) setOrderNotes(current => ({ ...current, [orderId]: "" }));
+  }
+
   const orderStages = canAdvanceOrders
     ? [
         { status: "confirmed", title: "À préparer", description: "Commandes reçues", action: "Commencer la préparation", next: "preparing", doneLabel: "En attente de préparation" },
@@ -165,7 +173,7 @@ function StaffPage() {
           <p>{roleLabels[role] || "Espace réservé au personnel"} · Les tâches affichées dépendent de vos autorisations.</p>
         </div>
         {notice && <div className="form-message admin-notice" role="status"><span>{notice}</span>{loadWarning && <button type="button" className="text-button" onClick={() => void load()}>Réessayer</button>}</div>}
-        {workspace && role !== "catalog_editor" && <StaffNav access={{level: role}} />}
+        {workspace && <StaffNav access={{level: role}} />}
         {workspace && <>
           {role !== "catalog_editor" && <div className="admin-stat-grid">
             {canHandleOrders && <Stat label="Commandes actives" value={workspace.sectionErrors?.includes("orders") ? "—" : workspace.orders.length} />}
