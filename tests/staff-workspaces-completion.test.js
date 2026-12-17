@@ -16,6 +16,16 @@ test("staff workspace returns only role-appropriate order and payment data", asy
   assert.match(workspace, /p.order_id,p.method,p.amount,p.status,p.external_reference,p.paid_at/);
   assert.match(workspace, /o.payment_status,o.status order_status,o.delivery_status/);
   assert.match(workspace, /limit 100/);
+  const queueStart = workspace.indexOf('["cashQueue"');
+  const queueEnd = workspace.indexOf('["profile"', queueStart);
+  assert.ok(queueStart >= 0 && queueEnd > queueStart);
+  const cashQueue = workspace.slice(queueStart, queueEnd);
+  assert.ok(cashQueue.includes("p.method='cash_on_delivery'"));
+  assert.ok(cashQueue.includes("p.status='pending'"));
+  assert.ok(cashQueue.includes("o.payment_status='cash_due'"));
+  assert.ok(cashQueue.includes("order by p.created_at asc"));
+  assert.doesNotMatch(cashQueue, /limit \\d+/);
+  assert.ok(workspace.includes("cashQueue: sections.cashQueue.value"));
   assert.match(workspace, /capabilities/);
 });
 
@@ -111,6 +121,8 @@ test("cashier workspace records only eligible cash collection and provides opera
   assert.match(component, /window.confirm/);
   assert.match(route, /<CashierWorkspace/);
   assert.match(route, /staffCollectCashPayment/);
+  assert.ok(route.includes("cashQueue={workspace.cashQueue}"));
+  assert.match(component, /cashQueue = \[\]/);
 });
 
 test("fulfillment workspace displays operational delivery details and records internal preparation notes", async () => {
