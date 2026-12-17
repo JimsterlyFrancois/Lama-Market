@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ProductDetailDialog from "../components/site/ProductDetailDialog";
 import AccountMenu from "../components/site/AccountMenu";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Search, ShoppingBasket, Leaf, Truck, ShieldCheck, Clock3, Wifi, WifiOff,
   ChevronRight, SlidersHorizontal, PackageSearch, ImageOff, Navigation,
@@ -40,6 +40,7 @@ function HomePage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [coverUrl, setCoverUrl] = useState("");
+  const [announcement, setAnnouncement] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -63,12 +64,14 @@ function HomePage() {
       setCategories(result.categories ?? []);
       setCoverUrl(appearance.heroCoverUrl || "");
       setStoreLocation(appearance.storeLocation || null);
+      setAnnouncement(appearance.announcement || null);
     } catch (loadError) {
       // Never expose database or infrastructure diagnostics in the public storefront.
       setError(true);
       setProducts([]);
       setCategories([]);
       setCoverUrl("");
+      setAnnouncement(null);
     } finally {
       setLoading(false);
     }
@@ -164,6 +167,19 @@ function HomePage() {
           <a className="header-cta" href="/panier"><ShoppingBasket size={17} /> Mon panier</a>
         </div>
       </header>
+
+      {announcement?.isActive && announcement.text && announcement.flyerUrl && (
+        <div className="announcement-teaser-wrap">
+          <Link to="/annonce" className="store-announcement-teaser" aria-label="Ouvrir l’annonce Lama Market">
+            <img src={announcement.flyerUrl} alt="" loading="lazy" />
+            <span className="store-announcement-teaser-copy">
+              <small>Annonce Lama Market</small>
+              <strong>{announcement.text}</strong>
+            </span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
 
       <section className="hero">
         <div className="hero-copy">
