@@ -84,3 +84,43 @@ test("admin, sales staff and couriers can retry without losing already loaded da
   assert.match(courier, /Réessayer/);
   assert.doesNotMatch(courier, /setMessage\(/);
 });
+
+
+test("staff receive only the workspaces assigned by their active role", async () => {
+  const commerce = await read("../src/lib/commerce.js");
+  const team = await read("../src/routes/equipe.jsx");
+  const nav = await read("../src/components/staff/StaffNav.jsx");
+
+  const start = commerce.indexOf("export const getStaffWorkspace");
+  const end = commerce.indexOf("export const adminListStaff", start);
+  const workspace = commerce.slice(start, end);
+  assert.match(workspace, /const capabilities = \{/);
+  assert.match(workspace, /orders: canSeeOrders/);
+  assert.match(workspace, /orderPreparation: \["admin","manager","fulfillment"\]/);
+  assert.match(workspace, /payments: canSeePayments/);
+  assert.match(workspace, /inventory: canSeeProducts/);
+  assert.match(workspace, /catalog: staff\.staffRole === "catalog_editor"/);
+  assert.match(workspace, /capabilities,/);
+  assert.match(team, /capabilities\.orders === true/);
+  assert.match(team, /capabilities\.inventory === true/);
+  assert.match(team, /capabilities\.payments === true/);
+  assert.match(nav, /roles: \["admin", "manager", "fulfillment"\]/);
+  assert.match(nav, /roles: \["admin"\]/);
+  assert.doesNotMatch(nav, /\/equipe\/commandes|\/equipe\/produits|\/equipe\/personnel/);
+});
+
+test("the order workspace provides a searchable preparation board by order status", async () => {
+  const team = await read("../src/routes/equipe.jsx");
+  const css = await read("../src/styles/app.css");
+
+  assert.match(team, /Tableau de préparation des commandes/);
+  assert.match(team, /orderSearch/);
+  assert.match(team, /orderStages\.map/);
+  assert.match(team, /status: "confirmed"/);
+  assert.match(team, /status: "preparing"/);
+  assert.match(team, /status: "ready_for_delivery"/);
+  assert.match(team, /Commencer la préparation/);
+  assert.match(team, /Marquer prête/);
+  assert.match(css, /\.staff-order-board/);
+  assert.match(css, /@media \(max-width: 620px\)[\s\S]*?\.staff-order-board/);
+});
