@@ -203,7 +203,7 @@ test("P2: login and the professional profile entry are visible and staff access 
   assert.doesNotMatch(menu,/aria-haspopup="menu"|role="menu"/);
   assert.match(auth,/compte personnel est disponible dès que votre adresse e-mail est vérifiée/);
   assert.match(auth,/getMyAccessContext/);
-  assert.match(auth,/access\.primaryRole==="admin"\?"\/admin":"\/compte"/);
+  assert.ok(auth.includes('navigate({to:access.destination||"/",replace:true})'));
   assert.ok(!auth.includes('navigate({to:"/espace"})'));
   assert.match(admin,/admin-workspace-header/);
   assert.doesNotMatch(admin,/<Link to="\/(?:equipe|compte)">/);
